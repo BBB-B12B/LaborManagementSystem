@@ -25,10 +25,10 @@ interface NavMenuItem {
   roles: UserRole[];
 }
 
-export const GRADIENT_BG = 'linear-gradient(180deg, #2c2437 0%, #201b2b 100%)';
+export const GRADIENT_BG = 'linear-gradient(180deg, #2A2F55 0%, #0F1226 100%)';
 export const NAV_TEXT = '#f5f5f8';
-const activeBg = '#FF7F32';
-const accent = '#FF7F32';
+const activeBg = '#FF7A1A';
+const accent = '#FF7A1A';
 
 import { useUIStore } from '@/store/uiStore';
 
@@ -131,31 +131,19 @@ export const Navbar: React.FC = () => {
         }}
       >
         {/* Brand */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1, mb: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', px: 0.5, mb: 3 }}>
           <Box
+            component="img"
+            src="/brand/logo-stack.svg"
+            alt="Labor Management System"
+            draggable={false}
             sx={{
-              width: 38,
-              height: 38,
-              borderRadius: 10,
-              backgroundColor: '#fff',
-              color: '#1f1a26',
-              display: 'grid',
-              placeItems: 'center',
-              fontWeight: 800,
-              fontSize: 16,
-              letterSpacing: -0.5,
+              width: '100%',
+              height: 'auto',
+              display: 'block',
+              userSelect: 'none',
             }}
-          >
-            LM
-          </Box>
-          <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, letterSpacing: 0.2 }}>
-              Labor Manager
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'rgba(245, 245, 248, 0.65)' }}>
-              Daily & OT reports
-            </Typography>
-          </Box>
+          />
         </Box>
 
         {/* Nav Items */}
@@ -171,7 +159,7 @@ export const Navbar: React.FC = () => {
                   bgcolor: isActive ? activeBg : 'transparent',
                   color: isActive ? '#ffffff' : NAV_TEXT,
                   border: isActive ? `1px solid ${accent}` : '1px solid transparent',
-                  boxShadow: isActive ? '0 4px 20px rgba(255, 127, 50, 0.3)' : 'none',
+                  boxShadow: isActive ? '0 4px 20px rgba(255, 122, 26, 0.3)' : 'none',
                   transition: 'all 0.2s ease',
                   px: 2.25,
                   py: 1,
@@ -247,7 +235,7 @@ export const Navbar: React.FC = () => {
                   width: 48,
                   height: 32,
                   borderRadius: '16px',
-                  bgcolor: isActive ? 'rgba(255, 127, 50, 0.12)' : 'transparent',
+                  bgcolor: isActive ? 'rgba(255, 122, 26, 0.12)' : 'transparent',
                   color: isActive ? activeBg : 'rgba(245, 245, 248, 0.65)',
                   '& svg': { fontSize: 22 },
                   transition: 'all 0.2s ease',

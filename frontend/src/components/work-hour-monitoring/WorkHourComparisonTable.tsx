@@ -87,10 +87,10 @@ const StyledTableContainer = styled(TableContainer)({
     fontSize: MIN_FONT_SIZE.TABLE_CELL,
   },
   '& .MuiTableHead-root .MuiTableCell-root': {
-    backgroundColor: '#2c2437',
+    backgroundColor: '#2A2F55',
     color: '#ffffff',
     fontWeight: 900,
-    borderBottom: '2px solid #201b2b',
+    borderBottom: '2px solid #0F1226',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
     position: 'sticky',
@@ -100,7 +100,7 @@ const StyledTableContainer = styled(TableContainer)({
     padding: '0 8px',
   },
   '& .MuiTableHead-root .MuiTableRow-root:first-of-type .MuiTableCell-root': {
-    backgroundColor: '#201b2b',
+    backgroundColor: '#0F1226',
     zIndex: 11,
   },
   '& .MuiTableHead-root .MuiTableRow-root:nth-of-type(2) .MuiTableCell-root': {

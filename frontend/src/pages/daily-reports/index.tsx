@@ -2726,8 +2726,8 @@ export default function DailyReportPage() {
                         textTransform: 'none',
                         fontWeight: 700,
                         color: pageMode === tab.id ? '#ffffff' : '#6b7280',
-                        bgcolor: pageMode === tab.id ? '#FF7F32' : 'transparent',
-                        boxShadow: pageMode === tab.id ? '0 4px 14px rgba(255, 127, 50, 0.3)' : 'none',
+                        bgcolor: pageMode === tab.id ? '#FF7A1A' : 'transparent',
+                        boxShadow: pageMode === tab.id ? '0 4px 14px rgba(255, 122, 26, 0.3)' : 'none',
                         '&:hover': {
                           bgcolor: pageMode === tab.id ? '#e06b24' : 'rgba(0, 0, 0, 0.04)',
                         },
@@ -2786,7 +2786,7 @@ export default function DailyReportPage() {
                       overflow: 'hidden',
                       border: 'none',
                       boxShadow: 'none',
-                      background: 'linear-gradient(180deg, #2c2437 0%, #201b2b 100%)',
+                      background: 'linear-gradient(180deg, #2A2F55 0%, #0F1226 100%)',
                     }}
                   >
                     <Box sx={{ p: 3, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
@@ -2808,7 +2808,7 @@ export default function DailyReportPage() {
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              color: '#FF7F32',
+                              color: '#FF7A1A',
                               flexShrink: 0,
                             }}
                           >
@@ -2859,7 +2859,7 @@ export default function DailyReportPage() {
                             },
                             '&.Mui-focused': {
                               bgcolor: 'rgba(255, 255, 255, 0.15)',
-                              border: '1px solid #FF7F32',
+                              border: '1px solid #FF7A1A',
                             }
                           },
                         }}
@@ -2902,8 +2902,8 @@ export default function DailyReportPage() {
                                 color: isFinishDisabled
                                   ? 'rgba(255,255,255,0.25)'
                                   : activeTab === tab.id ? '#ffffff' : 'rgba(255, 255, 255, 0.7)',
-                                bgcolor: activeTab === tab.id && !isFinishDisabled ? '#FF7F32' : 'transparent',
-                                boxShadow: activeTab === tab.id && !isFinishDisabled ? '0 4px 14px rgba(255, 127, 50, 0.3)' : 'none',
+                                bgcolor: activeTab === tab.id && !isFinishDisabled ? '#FF7A1A' : 'transparent',
+                                boxShadow: activeTab === tab.id && !isFinishDisabled ? '0 4px 14px rgba(255, 122, 26, 0.3)' : 'none',
                                 '&:hover': {
                                   bgcolor: isFinishDisabled ? 'transparent' : activeTab === tab.id ? '#e06b24' : 'rgba(255, 255, 255, 0.08)',
                                 },

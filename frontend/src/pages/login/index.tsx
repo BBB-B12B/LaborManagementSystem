@@ -50,23 +50,6 @@ export default function LoginPage() {
     }
   };
 
-  // Decorative Abstract Card Component
-  const GlassCard = ({ sx, children }: { sx?: any; children?: React.ReactNode }) => (
-    <Box
-      sx={{
-        position: 'absolute',
-        background: 'rgba(255, 255, 255, 0.1)',
-        backdropFilter: 'blur(20px)',
-        borderRadius: '24px',
-        border: '1px solid rgba(255, 255, 255, 0.2)',
-        boxShadow: '0 8px 32px 0 rgba(31, 38, 135, 0.37)',
-        ...sx,
-      }}
-    >
-      {children}
-    </Box>
-  );
-
   return (
     <Box
       sx={{
@@ -97,25 +80,21 @@ export default function LoginPage() {
             <Box sx={{ mb: 6 }}>
               {/* REMOVED: System Admin Badge */}
 
-              <Typography
-                variant="h2"
-                component="h1"
-                sx={{
-                  fontWeight: 900,
-                  background: `linear-gradient(45deg, ${theme.palette.primary.main}, ${theme.palette.primary.light})`,
-                  backgroundClip: 'text',
-                  textFillColor: 'transparent',
-                  mb: 2,
-                  fontSize: { xs: '2.5rem', md: '3.5rem' },
-                  lineHeight: 1.2,
-                }}
-              >
-                Labor
-                <br />
-                Management
-                <br />
-                System
-              </Typography>
+              <Box component="h1" sx={{ m: 0, mb: 3 }}>
+                <Box
+                  component="img"
+                  src="/brand/logo-full.svg"
+                  alt="Labor Management System"
+                  draggable={false}
+                  sx={{
+                    width: '100%',
+                    maxWidth: { xs: 300, md: 420 },
+                    height: 'auto',
+                    display: 'block',
+                    userSelect: 'none',
+                  }}
+                />
+              </Box>
 
               <Typography
                 variant="body1"
@@ -178,7 +157,7 @@ export default function LoginPage() {
           </Box>
         </Grid>
 
-        {/* RIGHT SIDE - Abstract Visuals (Hidden on mobile) */}
+        {/* RIGHT SIDE - Brand hero image (Hidden on mobile) */}
         {!isMobile && (
           <Grid
             item
@@ -186,210 +165,36 @@ export default function LoginPage() {
             lg={7}
             sx={{
               position: 'relative',
-              background: `linear-gradient(135deg, #f0f2f5 0%, #e6e9f0 100%)`,
+              background: 'linear-gradient(160deg, #2A2F55 0%, #0F1226 100%)', // Deep Indigo -> Dark Navy
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              perspective: '1000px',
               overflow: 'hidden',
             }}
           >
-            {/* Decorative Blobs */}
             <Box
-              sx={{
-                position: 'absolute',
-                top: '-10%',
-                right: '-5%',
-                width: 500,
-                height: 500,
-                background: theme.palette.primary.light,
-                filter: 'blur(100px)',
-                opacity: 0.1,
-                borderRadius: '50%',
-              }}
-            />
-            <Box
-              sx={{
-                position: 'absolute',
-                bottom: '-5%',
-                left: '10%',
-                width: 400,
-                height: 400,
-                background: theme.palette.secondary.main,
-                filter: 'blur(120px)',
-                opacity: 0.08,
-                borderRadius: '50%',
-              }}
-            />
-
-            {/* Floating Glass Cards */}
-            <Box sx={{ position: 'relative', width: 600, height: 600 }}>
-              {/* Main Dashboard Card (Project Overview) */}
-              <GlassCard
+              component="picture"
+              sx={{ position: 'absolute', inset: 0, display: 'block' }}
+            >
+              <source srcSet="/brand/hero.webp" type="image/webp" />
+              <Box
+                component="img"
+                src="/brand/hero.jpg"
+                alt="Labor Management System - Workforce, Structure & Task Management"
+                draggable={false}
                 sx={{
-                  width: 420,
-                  height: 280,
-                  top: '50%',
-                  left: '50%',
-                  transform: 'translate(-50%, -50%) rotate(-5deg) translateZ(50px)',
-                  zIndex: 2,
-                  p: 3,
+                  width: '100%',
+                  height: '100%',
+                  display: 'block',
+                  objectFit: 'cover',
+                  // Anchored left of centre: the image is 4:3 while this panel is
+                  // nearly square, so cover always trims the sides. Trimming more
+                  // from the right keeps the logo (which starts at 9.9% of the
+                  // image width) intact at every window shape.
+                  objectPosition: '15% center',
+                  userSelect: 'none',
                 }}
-              >
-                <Stack spacing={2} height="100%" justifyContent="space-between">
-                  <Stack direction="row" alignItems="center" spacing={2}>
-                    <Box
-                      sx={{
-                        width: 48,
-                        height: 48,
-                        borderRadius: '12px',
-                        bgcolor: theme.palette.secondary.main,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {/* Abstract Building Icon */}
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
-                        <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z" />
-                      </svg>
-                    </Box>
-                    <Box>
-                      <Box
-                        sx={{
-                          height: 10,
-                          width: 120,
-                          bgcolor: 'rgba(255,255,255,0.6)',
-                          borderRadius: 1,
-                          mb: 1,
-                        }}
-                      />
-                      <Box
-                        sx={{
-                          height: 10,
-                          width: 80,
-                          bgcolor: 'rgba(255,255,255,0.4)',
-                          borderRadius: 1,
-                        }}
-                      />
-                    </Box>
-                  </Stack>
-
-                  <Box sx={{ flex: 1, display: 'flex', alignItems: 'flex-end', gap: 2 }}>
-                    {/* Bar Chart */}
-                    {[40, 70, 50, 90, 60, 80].map((h, i) => (
-                      <Box
-                        key={i}
-                        sx={{
-                          width: 32,
-                          height: `${h}%`,
-                          bgcolor: i === 3 ? theme.palette.secondary.main : 'rgba(255,255,255,0.3)',
-                          borderRadius: 1,
-                          transition: 'all 0.3s',
-                        }}
-                      />
-                    ))}
-                  </Box>
-                </Stack>
-              </GlassCard>
-
-              {/* Secondary Card (Labor Stats) */}
-              <GlassCard
-                sx={{
-                  width: 240,
-                  height: 160,
-                  bottom: '22%',
-                  right: '8%',
-                  transform: 'rotate(8deg) translateZ(20px)',
-                  zIndex: 3,
-                  background: 'rgba(255, 255, 255, 0.8)',
-                  backdropFilter: 'blur(30px)',
-                  p: 2.5,
-                }}
-              >
-                <Stack spacing={2}>
-                  <Stack direction="row" alignItems="center" spacing={1.5}>
-                    <Box
-                      sx={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        bgcolor: theme.palette.primary.main,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {/* User Group Icon */}
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                      </svg>
-                    </Box>
-                    <Typography
-                      variant="subtitle2"
-                      sx={{ fontWeight: 700, color: theme.palette.text.primary }}
-                    >
-                      Total Workforce
-                    </Typography>
-                  </Stack>
-                  <Stack direction="row" alignItems="baseline" spacing={1}>
-                    <Typography
-                      variant="h3"
-                      sx={{ fontWeight: 800, color: theme.palette.primary.main }}
-                    >
-                      450
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: theme.palette.success.main, fontWeight: 700 }}
-                    >
-                      +12%
-                    </Typography>
-                  </Stack>
-                </Stack>
-              </GlassCard>
-
-              {/* Tertiary Card (Payroll Success) */}
-              <GlassCard
-                sx={{
-                  width: 200,
-                  height: 90,
-                  top: '25%',
-                  left: '5%',
-                  transform: 'rotate(-8deg) translateZ(10px)',
-                  zIndex: 1,
-                  background: 'rgba(43, 35, 55, 0.95)', // Dark
-                  p: 2,
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <Stack direction="row" alignItems="center" spacing={2}>
-                  <Box
-                    sx={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: '50%',
-                      border: '2px solid #4caf50',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Typography variant="h6" sx={{ color: '#4caf50' }}>
-                      $
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)' }}>
-                      Payroll Status
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: '#fff', fontWeight: 600 }}>
-                      Completed
-                    </Typography>
-                  </Box>
-                </Stack>
-              </GlassCard>
+              />
             </Box>
           </Grid>
         )}

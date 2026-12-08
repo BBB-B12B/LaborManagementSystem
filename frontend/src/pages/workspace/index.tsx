@@ -1505,10 +1505,10 @@ export default function WorkspacePage() {
                         fontWeight: 700,
                         fontSize: '0.875rem',
                         color: hasActiveFilter ? '#ffffff' : '#374151',
-                        bgcolor: hasActiveFilter ? '#FF7F32' : '#f1f3f6',
-                        boxShadow: hasActiveFilter ? '0 4px 14px rgba(255, 127, 50, 0.3)' : 'none',
+                        bgcolor: hasActiveFilter ? '#FF7A1A' : '#f1f3f6',
+                        boxShadow: hasActiveFilter ? '0 4px 14px rgba(255, 122, 26, 0.3)' : 'none',
                         border: '1px solid',
-                        borderColor: hasActiveFilter ? '#FF7F32' : '#e5e7eb',
+                        borderColor: hasActiveFilter ? '#FF7A1A' : '#e5e7eb',
                         '&:hover': {
                           bgcolor: hasActiveFilter ? '#e66a25' : '#e5e7eb',
                         },
@@ -1560,7 +1560,7 @@ export default function WorkspacePage() {
                               fontSize: '0.75rem',
                               cursor: 'pointer',
                               color: activeTab === label ? '#ffffff' : '#374151',
-                              bgcolor: activeTab === label ? '#FF7F32' : '#f1f3f6',
+                              bgcolor: activeTab === label ? '#FF7A1A' : '#f1f3f6',
                               '&:hover': { bgcolor: activeTab === label ? '#e66a25' : '#e5e7eb' },
                             }}
                           />
@@ -1706,7 +1706,7 @@ export default function WorkspacePage() {
                     fontSize: '0.875rem',
                     '& fieldset': { borderColor: '#e5e7eb' },
                     '&:hover fieldset': { borderColor: '#d1d5db' },
-                    '&.Mui-focused fieldset': { borderColor: '#FF7F32', borderWidth: 1.5 },
+                    '&.Mui-focused fieldset': { borderColor: '#FF7A1A', borderWidth: 1.5 },
                   },
                 }}
                 InputProps={{

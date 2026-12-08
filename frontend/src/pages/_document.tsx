@@ -8,7 +8,8 @@ export default function Document() {
         <meta charSet="utf-8" />
 
         {/* Favicon */}
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
         {/* SEO Meta Tags */}
@@ -21,7 +22,7 @@ export default function Document() {
           content="ระบบจัดการแรงงาน, Labor Management, Daily Report, Wage Calculation, แรงงานรายวัน, ค่าแรง"
         />
         <meta name="author" content="Labor Management System" />
-        <meta name="theme-color" content="#2b2337" />
+        <meta name="theme-color" content="#0F1226" />
 
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />

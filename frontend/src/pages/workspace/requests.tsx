@@ -1091,9 +1091,9 @@ export default function WorkspaceRequestsPage() {
                   border: 'none',
                   transition: 'all 0.2s ease',
                   '&.Mui-selected': {
-                    bgcolor: '#FF7F32',
+                    bgcolor: '#FF7A1A',
                     color: '#ffffff',
-                    boxShadow: '0 4px 14px rgba(255, 127, 50, 0.3)',
+                    boxShadow: '0 4px 14px rgba(255, 122, 26, 0.3)',
                     fontWeight: 800,
                     '&:hover': {
                       bgcolor: '#e66a25',
@@ -1121,9 +1121,9 @@ export default function WorkspaceRequestsPage() {
                   border: 'none',
                   transition: 'all 0.2s ease',
                   '&.Mui-selected': {
-                    bgcolor: '#FF7F32',
+                    bgcolor: '#FF7A1A',
                     color: '#ffffff',
-                    boxShadow: '0 4px 14px rgba(255, 127, 50, 0.3)',
+                    boxShadow: '0 4px 14px rgba(255, 122, 26, 0.3)',
                     fontWeight: 800,
                     '&:hover': {
                       bgcolor: '#e66a25',
@@ -1786,8 +1786,8 @@ export default function WorkspaceRequestsPage() {
                       bgcolor: '#ffffff',
                       transition: 'all 0.2s ease',
                       '&:hover': {
-                        borderColor: '#FF7F32',
-                        boxShadow: '0 6px 16px rgba(255, 127, 50, 0.06)',
+                        borderColor: '#FF7A1A',
+                        boxShadow: '0 6px 16px rgba(255, 122, 26, 0.06)',
                       }
                     }}
                   >
@@ -1945,8 +1945,8 @@ export default function WorkspaceRequestsPage() {
                             color: '#475569',
                             '&:hover': {
                               color: '#ffffff',
-                              bgcolor: '#FF7F32',
-                              borderColor: '#FF7F32',
+                              bgcolor: '#FF7A1A',
+                              borderColor: '#FF7A1A',
                             },
                           }}
                         >

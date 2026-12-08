@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Labor Management System dark square application icon"><defs>
+  <linearGradient id="orangeGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FF9B42"/><stop offset="0.48" stop-color="#FF7A1A"/><stop offset="1" stop-color="#F15B10"/></linearGradient>
+  <linearGradient id="navyGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#303758"/><stop offset="0.52" stop-color="#191D34"/><stop offset="1" stop-color="#0F1226"/></linearGradient>
+ </defs><rect x="2" y="2" width="252" height="252" rx="56" fill="url(#navyGrad)"/><g transform="translate(25 29) scale(0.96)" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M26 89 L107 34 L187 88"/><path d="M49 78 V180"/><path d="M107 39 V183"/><path d="M30 127 L106 86 L171 121"/><path d="M26 197 Q78 177 121 184"/></g>
+ <g transform="translate(25 29) scale(0.96)"><rect x="124" y="126" width="88" height="85" rx="15" fill="#FF7A1A"/><path d="M144 169 L160 187 L191 152" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
