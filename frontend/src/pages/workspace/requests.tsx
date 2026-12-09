@@ -174,6 +174,31 @@ const getShiftText = (shiftTimes: any): string => {
   return shifts.length > 0 ? shifts.join(' | ') : 'ไม่ได้ระบุเวลา';
 };
 
+// รูปร่างข้อมูลกำลังพล 1 คน ตามที่ daily-reports ส่งมา (laborPayload / leavePayload)
+type LaborEntry = {
+  workerId?: string;
+  workerName?: string;
+  name?: string;
+  employeeId?: string;
+  shiftTimes?: {
+    day?: string | null;
+    otMorning?: string | null;
+    otNoon?: string | null;
+    otEvening?: string | null;
+  } | null;
+  leaveTimes?: { custom?: string } | null;
+};
+
+// เฉพาะฟิลด์ที่ popup รายชื่อแรงงานต้องใช้จากแถวในตาราง
+type LaborRosterRow = {
+  taskName?: string;
+  projectName?: string;
+  dateStr?: string;
+  createdBy?: string;
+  labor?: LaborEntry[];
+  leave?: LaborEntry[];
+};
+
 // ฟังก์ชันแสดงผลรายชื่อกำลังพลและชั่วโมงใน Snapshot ประวัติ
 const renderLaborSnapshot = (laborList: any[]) => {
   if (!Array.isArray(laborList) || laborList.length === 0) {
@@ -553,6 +578,10 @@ export default function WorkspaceRequestsPage() {
   const [selectedSubtask, setSelectedSubtask] = useState<any | null>(null);
   const [selectedSubtaskName, setSelectedSubtaskName] = useState('');
   const [selectedRowHistory, setSelectedRowHistory] = useState<any>(null);
+  // Row whose DC roster is open. The names already travel with every row (`labor`),
+  // so this needs no extra fetch — they were only reachable through the history
+  // dialog before, which is not where someone looks to answer "who worked today?".
+  const [laborListRow, setLaborListRow] = useState<LaborRosterRow | null>(null);
   const [activeHistoryTab, setActiveHistoryTab] = useState<'report' | 'subtask'>('report');
 
   // Pagination States
@@ -1091,9 +1120,9 @@ export default function WorkspaceRequestsPage() {
                   border: 'none',
                   transition: 'all 0.2s ease',
                   '&.Mui-selected': {
-                    bgcolor: '#FF7F32',
+                    bgcolor: '#FF7A1A',
                     color: '#ffffff',
-                    boxShadow: '0 4px 14px rgba(255, 127, 50, 0.3)',
+                    boxShadow: '0 4px 14px rgba(255, 122, 26, 0.3)',
                     fontWeight: 800,
                     '&:hover': {
                       bgcolor: '#e66a25',
@@ -1121,9 +1150,9 @@ export default function WorkspaceRequestsPage() {
                   border: 'none',
                   transition: 'all 0.2s ease',
                   '&.Mui-selected': {
-                    bgcolor: '#FF7F32',
+                    bgcolor: '#FF7A1A',
                     color: '#ffffff',
-                    boxShadow: '0 4px 14px rgba(255, 127, 50, 0.3)',
+                    boxShadow: '0 4px 14px rgba(255, 122, 26, 0.3)',
                     fontWeight: 800,
                     '&:hover': {
                       bgcolor: '#e66a25',
@@ -1647,9 +1676,35 @@ export default function WorkspaceRequestsPage() {
                             {row.createdBy}
                           </TableCell>
                           <TableCell align="center">
-                            <Typography variant="body2" sx={{ fontWeight: 700, color: '#374151' }}>
-                              {row.laborCount} คน
-                            </Typography>
+                            {row.laborCount > 0 ? (
+                              <Tooltip title="ดูรายชื่อแรงงาน DC" arrow placement="top">
+                                <Button
+                                  size="small"
+                                  onClick={() => setLaborListRow(row)}
+                                  startIcon={<PeopleIcon sx={{ fontSize: 16 }} />}
+                                  sx={{
+                                    fontWeight: 700,
+                                    fontSize: '0.8rem',
+                                    color: '#1d4ed8',
+                                    bgcolor: '#eff6ff',
+                                    border: '1px solid #bfdbfe',
+                                    borderRadius: '999px',
+                                    px: 1.5,
+                                    py: 0.25,
+                                    minWidth: 0,
+                                    textTransform: 'none',
+                                    whiteSpace: 'nowrap',
+                                    '&:hover': { bgcolor: '#dbeafe', borderColor: '#93c5fd' },
+                                  }}
+                                >
+                                  {row.laborCount} คน
+                                </Button>
+                              </Tooltip>
+                            ) : (
+                              <Typography variant="body2" sx={{ fontWeight: 700, color: '#9ca3af' }}>
+                                0 คน
+                              </Typography>
+                            )}
                           </TableCell>
                           
                           {/* กะปกติ */}
@@ -1786,8 +1841,8 @@ export default function WorkspaceRequestsPage() {
                       bgcolor: '#ffffff',
                       transition: 'all 0.2s ease',
                       '&:hover': {
-                        borderColor: '#FF7F32',
-                        boxShadow: '0 6px 16px rgba(255, 127, 50, 0.06)',
+                        borderColor: '#FF7A1A',
+                        boxShadow: '0 6px 16px rgba(255, 122, 26, 0.06)',
                       }
                     }}
                   >
@@ -1945,8 +2000,8 @@ export default function WorkspaceRequestsPage() {
                             color: '#475569',
                             '&:hover': {
                               color: '#ffffff',
-                              bgcolor: '#FF7F32',
-                              borderColor: '#FF7F32',
+                              bgcolor: '#FF7A1A',
+                              borderColor: '#FF7A1A',
                             },
                           }}
                         >
@@ -2287,6 +2342,112 @@ export default function WorkspaceRequestsPage() {
               '&:hover': {
                 bgcolor: '#1e293b',
               }
+            }}
+          >
+            ปิดหน้าต่าง
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Popup แสดงรายชื่อแรงงาน DC ของแถวที่เลือก */}
+      <Dialog
+        open={!!laborListRow}
+        onClose={() => setLaborListRow(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: '20px', p: 1.5 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 1.5, pb: 1 }}>
+          <PeopleIcon sx={{ color: '#0f172a' }} />
+          รายชื่อแรงงาน DC
+        </DialogTitle>
+        <DialogContent dividers sx={{ py: 2 }}>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1f2937' }}>
+              {laborListRow?.taskName || '-'}
+            </Typography>
+            <Typography variant="caption" sx={{ color: '#64748b' }}>
+              {laborListRow?.projectName || '-'}
+              {laborListRow?.dateStr && isValid(parseISO(laborListRow.dateStr))
+                ? ` · ${format(parseISO(laborListRow.dateStr), 'dd/MM/yyyy')}`
+                : ''}
+              {` · ผู้รายงาน ${laborListRow?.createdBy || 'ไม่ระบุ'}`}
+            </Typography>
+          </Box>
+
+          <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '12px' }}>
+            <Table size="small">
+              <TableHead sx={{ bgcolor: '#f8fafc' }}>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 700, width: 44 }}>#</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>ชื่อ-สกุล</TableCell>
+                  <TableCell sx={{ fontWeight: 700, width: 110 }}>รหัสพนักงาน</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>เวลาทำงาน</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(laborListRow?.labor || []).map((w: LaborEntry, idx: number) => (
+                  <TableRow key={w.workerId || w.employeeId || idx} hover>
+                    <TableCell sx={{ color: '#64748b' }}>{idx + 1}</TableCell>
+                    <TableCell sx={{ fontWeight: 600, color: '#1f2937' }}>
+                      {w.name || w.workerName || `แรงงาน #${idx + 1}`}
+                    </TableCell>
+                    <TableCell sx={{ color: '#64748b', fontSize: '0.78rem' }}>
+                      {w.employeeId || '-'}
+                    </TableCell>
+                    <TableCell sx={{ color: '#475569', fontSize: '0.78rem' }}>
+                      {getShiftText(w.shiftTimes)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+
+          {Array.isArray(laborListRow?.leave) && laborListRow.leave.length > 0 && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#b45309', mb: 1 }}>
+                ลางาน ({laborListRow.leave.length} คน)
+              </Typography>
+              <Stack spacing={0.5}>
+                {laborListRow.leave.map((l: LaborEntry, idx: number) => (
+                  <Box
+                    key={l.workerId || idx}
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      bgcolor: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      borderRadius: '6px',
+                      px: 1.5,
+                      py: 0.5,
+                    }}
+                  >
+                    <Typography variant="body2" sx={{ fontWeight: 600, color: '#92400e', fontSize: '0.75rem' }}>
+                      {l.name || l.workerName || `แรงงาน #${idx + 1}`}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#b45309', fontSize: '0.7rem' }}>
+                      {l.leaveTimes?.custom || 'ไม่ได้ระบุเวลา'}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            onClick={() => setLaborListRow(null)}
+            variant="contained"
+            sx={{
+              bgcolor: '#0f172a',
+              color: '#ffffff',
+              borderRadius: '8px',
+              px: 3,
+              fontWeight: 700,
+              textTransform: 'none',
+              '&:hover': { bgcolor: '#1e293b' },
             }}
           >
             ปิดหน้าต่าง

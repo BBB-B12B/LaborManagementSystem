@@ -390,7 +390,7 @@ const Topbar: React.FC = () => {
               sx={{
                 width: 28,
                 height: 28,
-                bgcolor: '#d62828',
+                bgcolor: '#2A2F55',
                 color: '#fff',
                 fontWeight: 700,
                 fontSize: '0.75rem',

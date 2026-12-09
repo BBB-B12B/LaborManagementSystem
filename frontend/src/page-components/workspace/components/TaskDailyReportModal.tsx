@@ -161,6 +161,10 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
   const userRoleUpper = String(user?.roleCode || user?.roleId || '').toUpperCase();
   const canApproveUnlock = UNLOCK_APPROVER_ROLES.includes(userRoleUpper);
   const canApprove = canApproveUnlock;
+  // Mirrors TaskService.submitDailyReport: AM may backdate past the 3-day window without
+  // unlocking first, so those days must not be drawn as locked for an AM. The revision
+  // boundary still applies to everyone, AM included.
+  const canBackdateWithoutUnlock = userRoleUpper === 'AM';
 
   const fetchReports = useCallback(async (forceRefresh = false) => {
     if (!resolvedTaskId || !open) return;
@@ -584,7 +588,7 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
     const boundDateStr = effectiveBoundaryDate ? format(effectiveBoundaryDate, 'yyyy-MM-dd') : '';
     const isBeforeBound = !!(boundDateStr && dateStr < boundDateStr);
 
-    const isLocked = (isPast && isBefore(day, subDays(today, 3)) && !isExplicitlyUnlocked) || (isBeforeBound && !isExplicitlyUnlocked);
+    const isLocked = (isPast && isBefore(day, subDays(today, 3)) && !isExplicitlyUnlocked && !canBackdateWithoutUnlock) || (isBeforeBound && !isExplicitlyUnlocked);
     const isMissingReport = (isPast || isBeforeBound) && !hasReport && !outsideCurrentMonth;
 
     let badgeColor = undefined;
@@ -688,7 +692,7 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
                 mt: 0.25,
               }}
             >
-              <Box component="span" sx={{ color: '#FF7F32', fontFamily: 'monospace', fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
+              <Box component="span" sx={{ color: '#FF7A1A', fontFamily: 'monospace', fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
                 {task?.taskId}
                 {task?.revisionId && task.revisionId !== 'rev00' && (
                   <Box component="span" sx={{ color: '#ef4444' }}>
@@ -966,7 +970,7 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
                 <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: { xs: 'center', md: 'flex-start' }, height: '32px' }}>
                   <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#1e293b', textAlign: { xs: 'center', md: 'left' } }}>
                     สรุปข้อมูลวันที่{' '}
-                    <Box component="span" sx={{ color: '#FF7F32' }}>
+                    <Box component="span" sx={{ color: '#FF7A1A' }}>
                       {selectedDate ? format(selectedDate, 'dd/MM/yyyy', { locale: th }) : ''}
                     </Box>
                   </Typography>

@@ -269,7 +269,7 @@ export default function ActivityMonitorPage() {
             <Box sx={{ maxHeight: 480, overflowY: 'auto' }}>
               {loadingPresence && onlineUsers.length === 0 ? (
                 <Box sx={{ p: 4, textAlign: 'center' }}>
-                  <CircularProgress size={24} sx={{ color: '#FF7F32' }} />
+                  <CircularProgress size={24} sx={{ color: '#FF7A1A' }} />
                 </Box>
               ) : onlineUsers.length === 0 ? (
                 <Box sx={{ p: 4, textAlign: 'center' }}>
@@ -374,7 +374,7 @@ export default function ActivityMonitorPage() {
                       fontSize: '0.72rem',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      bgcolor: dateFilter === f ? '#FF7F32' : '#f1f5f9',
+                      bgcolor: dateFilter === f ? '#FF7A1A' : '#f1f5f9',
                       color: dateFilter === f ? '#fff' : '#64748b',
                       '&:hover': {
                         bgcolor: dateFilter === f ? '#e06b20' : '#e5e7ed',
@@ -389,7 +389,7 @@ export default function ActivityMonitorPage() {
             <Box sx={{ maxHeight: 540, overflowY: 'auto' }}>
               {loadingLogs && logs.length === 0 ? (
                 <Box sx={{ p: 4, textAlign: 'center' }}>
-                  <CircularProgress size={24} sx={{ color: '#FF7F32' }} />
+                  <CircularProgress size={24} sx={{ color: '#FF7A1A' }} />
                 </Box>
               ) : filteredLogs.length === 0 ? (
                 <Box sx={{ p: 4, textAlign: 'center' }}>

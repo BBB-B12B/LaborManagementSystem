@@ -1,19 +1,19 @@
 import { createTheme, ThemeOptions } from '@mui/material/styles';
 import { thTH } from '@mui/material/locale';
 
-// Palette inspired by the provided reference UI (dark sidebar, light content, red accent)
+// Brand palette: Dark Navy / Deep Indigo / Orange (see LMS_Structure_Task_Logo_Kit/04_Developer/colors.json)
 const primaryColors = {
-  main: '#2b2337', // Deep plum for sidebar/background accents
-  light: '#3b3048',
-  dark: '#1d1727',
-  contrastText: '#f5f5f8',
+  main: '#0F1226', // Dark Navy - brand primary
+  light: '#2A2F55', // Deep Indigo - brand secondary
+  dark: '#080A17',
+  contrastText: '#FFFFFF',
 };
 
 const secondaryColors = {
-  main: '#d62828', // Red accent for highlights/numbers
-  light: '#e74b4b',
-  dark: '#b82020',
-  contrastText: '#ffffff',
+  main: '#FF7A1A', // Orange - brand accent / action colour
+  light: '#FF9B42',
+  dark: '#F15B10',
+  contrastText: '#FFFFFF',
 };
 
 const neutral = {

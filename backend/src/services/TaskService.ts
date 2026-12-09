@@ -8,6 +8,16 @@ import axios from 'axios';
 import { bangkokDateLabel, bangkokLabelDayBounds, bangkokTodayAsLabel } from '../utils/bangkokTime';
 
 const WORK_ORDERS_COLLECTION = 'workOrders';
+// Only the fields the daily-report access guard reads — the stored docs carry much more.
+type ReportActorRef = { employeeId?: string; id?: string };
+type ReportSubtaskData = {
+  isSupportRequest?: boolean;
+  assignees?: ReportActorRef[];
+  supportAssignees?: ReportActorRef[];
+  historicalAssigneeIds?: string[];
+  projectId?: string;
+};
+
 const PROJECTS_COLLECTION = 'Project';
 
 export class TaskService {
@@ -1861,7 +1871,95 @@ export class TaskService {
    * บันทึกรายงานการทำงานรายวันลงในตัว Task โดยตรง (Task-Centric)
    * Path: workOrders/{woId}/categories/{catId}/tasks/{taskId}/dailyReports/{dateStr}
    */
-  async submitDailyReport(id: string, reportData: any, updatedBy: string, isSupportReport: boolean = false): Promise<void> {
+  /**
+   * Who may write a daily report onto a subtask.
+   *
+   * Allowed when EITHER holds:
+   *   - the writer is on the subtask (assignee, support assignee or historical assignee),
+   *     or the subtask is an open support request anyone may pick up; or
+   *   - the writer leads the work order the subtask belongs to (LD/AM only).
+   *
+   * It is a union on purpose: an LD/AM who was assigned a subtask outside the work orders
+   * they lead must still be able to report on it, which a leader-only test would deny.
+   *
+   * Roles above the reporting line (PM/PD/MD/OE/PE/GOD) are deliberately left untouched —
+   * the Workspace opens the report modal on any card click for them, so narrowing that is
+   * a policy change, not a bug fix.
+   */
+  private async assertCanReportOn(
+    subtaskData: ReportSubtaskData,
+    taskRef: admin.firestore.DocumentReference | null,
+    uid: string,
+    userRole?: string,
+    actor?: { memberId?: string; employeeId?: string }
+  ): Promise<void> {
+    const SCOPED_ROLES = ['FM', 'SE', 'LD', 'AM'];
+    const role = String(userRole || '').toUpperCase();
+    if (!SCOPED_ROLES.includes(role)) return;
+
+    // An open support request is pickup work — assigned-subtasks shows it to everyone.
+    if (subtaskData.isSupportRequest === true) return;
+
+    const ids = new Set(
+      [actor?.memberId, actor?.employeeId, uid]
+        .map((v) => String(v || '').toLowerCase().trim())
+        .filter(Boolean)
+    );
+
+    const onList = (list?: ReportActorRef[]): boolean =>
+      Array.isArray(list) &&
+      list.some((a: ReportActorRef) =>
+        ids.has(String(a?.employeeId || '').toLowerCase().trim()) ||
+        ids.has(String(a?.id || '').toLowerCase().trim())
+      );
+
+    const isMember =
+      onList(subtaskData.assignees) ||
+      onList(subtaskData.supportAssignees) ||
+      (Array.isArray(subtaskData.historicalAssigneeIds) &&
+        subtaskData.historicalAssigneeIds.some((v: string) =>
+          ids.has(String(v || '').toLowerCase().trim())
+        ));
+
+    if (isMember) return;
+
+    // Not on the subtask — a work-order leader may still report on it. Only LD and AM can
+    // lead one (actsAsLeader in tasks.routes.ts), so only they pay for this extra read.
+    if ((role === 'LD' || role === 'AM') && taskRef) {
+      const taskSnap = await taskRef.get();
+      const task = taskSnap.exists ? taskSnap.data() || {} : {};
+      const projectId = task.projectId || subtaskData.projectId;
+      const workOrderCode = task.workOrderCode;
+      if (projectId && workOrderCode) {
+        const cfg = await db
+          .collection(PROJECTS_COLLECTION)
+          .doc(projectId)
+          .collection('workOrderConfigs')
+          .doc(String(workOrderCode).trim().toUpperCase())
+          .get();
+        const cfgData = cfg.exists ? cfg.data() || {} : {};
+        const leads = [actor?.memberId, uid].filter(Boolean).some((who) =>
+          cfgData.leaderId === who ||
+          (Array.isArray(cfgData.leaderIds) && cfgData.leaderIds.includes(who)) ||
+          (Array.isArray(cfgData.AssignLD) && cfgData.AssignLD.includes(who))
+        );
+        if (leads) return;
+      }
+    }
+
+    throw new AppError(
+      'คุณไม่ได้รับมอบหมายงานนี้ จึงลงรายงานประจำวันไม่ได้ (Not assigned to this task)',
+      403
+    );
+  }
+  async submitDailyReport(
+    id: string,
+    reportData: any,
+    updatedBy: string,
+    isSupportReport: boolean = false,
+    userRole?: string,
+    actor?: { memberId?: string; employeeId?: string }
+  ): Promise<void> {
     console.log(`[TaskService] Submitting daily report for subtask: ${id}`, reportData);
     
     const { taskRef, subtaskRef } = await this.resolveRefs(id);
@@ -1893,6 +1991,13 @@ export class TaskService {
       throw new AppError('งานถูกอนุมัติแล้ว ไม่สามารถแก้ไขได้ กรุณาขอแก้ไขผ่าน LD', 403);
     }
 
+    // Only people who actually have this work may report on it. POST /tasks/:id/reports
+    // was the one route of its family with no access check at all, so any signed-in user
+    // could write a report onto any subtask id. The test below mirrors, one for one, the
+    // filter GET /tasks/assigned-subtasks already applies when it decides which subtasks
+    // to hand a user — so it can only reject what that endpoint would never have shown.
+    await this.assertCanReportOn(dataForRev, taskRef, updatedBy, userRole, actor);
+
     // Check if report already exists (to allow edits even if retroactive window is closed)
     const existingReportDoc = await dailyReportRef.get();
     const isUpdate = existingReportDoc.exists;
@@ -1911,10 +2016,21 @@ export class TaskService {
       (unlockInfo.unlockedUntil.toDate ? unlockInfo.unlockedUntil.toDate() : new Date(unlockInfo.unlockedUntil)) >= nowForValidation
     );
 
-    if (!isUpdate && reportDate < threeDaysAgo) {
+    // AM is the admin who logs work on behalf of staff, often after the fact, so it may
+    // backdate without first unlocking the date. Everyone else still needs an unlock.
+    // The revision-boundary and approved-task checks below still apply to AM.
+    const canBackdateWithoutUnlock = userRole === 'AM';
+
+    if (!isUpdate && reportDate < threeDaysAgo && !canBackdateWithoutUnlock) {
       if (!isUnlocked) {
          throw new AppError(`Cannot submit report for date older than 3 days unless unlocked (date: ${dateStr})`, 403);
       }
+    }
+
+    if (!isUpdate && reportDate < threeDaysAgo && canBackdateWithoutUnlock && !isUnlocked) {
+      // Leave a trail: this report was written past the window every other role obeys,
+      // which matters if the wage period it falls in has already closed.
+      console.log(`[TaskService] AM backdated report beyond the 3-day window — subtask: ${id}, date: ${dateStr}, by: ${updatedBy}`);
     }
 
     // [NEW] Revision Timeline Boundary Validation

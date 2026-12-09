@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82" height="82" viewBox="0 0 82 82" role="img" aria-label="Labor Management System tiny icon"><defs>
+  <linearGradient id="orangeGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FF9B42"/><stop offset="0.48" stop-color="#FF7A1A"/><stop offset="1" stop-color="#F15B10"/></linearGradient>
+  <linearGradient id="navyGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#303758"/><stop offset="0.52" stop-color="#191D34"/><stop offset="1" stop-color="#0F1226"/></linearGradient>
+ </defs><rect x="1" y="1" width="80" height="80" rx="19" fill="url(#navyGrad)"/><path d="M15 40 L37 21 L59 40 M23 35 V58 M37 23 V57 M16 50 L37 39 L52 48" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="43" width="28" height="26" rx="5" fill="#FF7A1A"/><path d="M48 55 L54 61 L64 49" fill="none" stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

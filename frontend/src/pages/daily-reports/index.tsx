@@ -1171,14 +1171,6 @@ export default function DailyReportPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const activeShifts = useMemo(() => {
-    return {
-      regular: selectedWorkers.some((w) => w.times?.regular),
-      otMorning: selectedWorkers.some((w) => w.times?.otMorning),
-      otNoon: selectedWorkers.some((w) => w.times?.otNoon),
-      otEvening: selectedWorkers.some((w) => w.times?.otEvening),
-    };
-  }, [selectedWorkers]);
 
   const siteReportPhotos = useMemo(() => {
     if (!siteReportData || !siteReportData.photos) {
@@ -1234,6 +1226,16 @@ export default function DailyReportPage() {
     return false;
   }, [reportDate, selectedTask, isActingAsSupport]);
 
+  // AM is the admin who logs work on behalf of staff, often after the fact, so it may
+  // backdate without an unlock — the same exemption TaskService.submitDailyReport and
+  // TaskDailyReportModal already grant. Without it this page disabled the progress, note
+  // and site-photo inputs for an AM whose write the backend would have accepted, which
+  // made the site-photo requirement impossible to satisfy and blocked the save outright.
+  const canBackdateWithoutUnlock = useMemo(
+    () => String(user?.roleCode || user?.roleId || '').toUpperCase() === 'AM',
+    [user]
+  );
+
   const isRetroactiveOver3Days = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1245,16 +1247,21 @@ export default function DailyReportPage() {
 
     if (diffDays <= 3) return false;
 
-    return !hasValidUnlock;
-  }, [reportDate, hasValidUnlock]);
+    return !hasValidUnlock && !canBackdateWithoutUnlock;
+  }, [reportDate, hasValidUnlock, canBackdateWithoutUnlock]);
 
   const isReportSubmittedAndPast = useMemo(() => {
     if (pageMode === 'requests') return false;
     const reportStatus = reportDetailData?.report?.status;
     const today = startOfDay(new Date());
     const isPast = isBefore(reportDate, today);
-    return reportStatus === 'submitted' && isPast;
-  }, [pageMode, reportDetailData, reportDate]);
+    // A submitted report stays editable inside the same 3-day window the backend allows.
+    // TaskService.submitDailyReport only blocks a NEW report older than 3 days (`!isUpdate`),
+    // and never blocks an edit for having been submitted — so locking every past day the
+    // moment it was submitted made the UI stricter than the rule it was meant to enforce.
+    // Beyond the window isRetroactiveOver3Days already accounts for an explicit unlock.
+    return reportStatus === 'submitted' && isPast && isRetroactiveOver3Days;
+  }, [pageMode, reportDetailData, reportDate, isRetroactiveOver3Days]);
 
   // Simulated Wage Period Lock (T-902)
   // In a real scenario, this would check against an API or a list of approved periods
@@ -1452,28 +1459,25 @@ export default function DailyReportPage() {
   }, [selectedTask]);
 
   const { data: projectWorkers = [], isLoading: workersLoading } = useQuery({
-    queryKey: ['workers', user?.roleCode, user?.department, user?.projectLocationIds?.[0]],
+    queryKey: ['workers', user?.id, user?.roleCode, user?.department],
     queryFn: async () => {
       // T-944: Logic for worker selection
-      // 1. If FM or Support FM (SFM): Fetch by department
-      // 2. If Admin or others: Fetch by current project
+      // 1. GOD: every DC in the system
+      // 2. Everyone else (AM/FM/SE/LD/...): by department (สังกัด)
       const isGOD = user?.roleCode === 'GOD';
-      const isAM = user?.roleCode === 'AM' || user?.roleId === 'AM';
       let workers: any[] = [];
 
       if (isGOD) {
         // GOD sees every DC in the system
         workers = await dcService.getAllDCs({}).then(res => res.dailyContractors);
-      } else if (isAM) {
-        // AM (project admin) has projectLocationIds — fetch workers per project location
-        const locId = user?.projectLocationIds?.[0];
-        if (!locId) {
-          console.warn('[DailyReport] AM user has no projectLocationIds:', user?.name);
-          return [];
-        }
-        workers = await dcService.getAllDCs({ projectLocationId: locId }).then(res => res.dailyContractors);
       } else {
-        // Every role that can reach this page (FM/SE/LD/...) filters by department (สังกัด).
+        // AM used to have its own branch here that fetched projectLocationIds[0] only —
+        // the single worst filter for the role that spans the most projects. Every DC in
+        // the system sits in P002/P004/P005 while most AM accounts list P001 first, so
+        // that branch returned an empty picker and no AM could finish a report at all.
+        // AM now uses the same department filter as everyone else below.
+        //
+        // Every role that can reach this page (AM/FM/SE/LD/...) filters by department (สังกัด).
         // Many work-units (projectLocationId) sit under one department, so filtering by
         // department returns workers across all units under that affiliation — not just the
         // user's single project. (Previously only roleCode === 'FM' did this; SE/LD wrongly
@@ -2402,31 +2406,9 @@ export default function DailyReportPage() {
         return;
       }
 
-      // Labor photos required on final submit only — not draft, not FM self-performed
-      if (isFinalSubmit && !fmSelfPerformed) {
-        const shiftsMap: Array<{ key: keyof ShiftPhotos; label: string }> = [
-          { key: 'regular', label: 'เวลาทำงานปกติ' },
-          { key: 'otMorning', label: 'OT เช้า' },
-          { key: 'otNoon', label: 'OT เที่ยง' },
-          { key: 'otEvening', label: 'OT เย็น' },
-        ];
-
-        for (const shift of shiftsMap) {
-          if (activeShifts[shift.key]) {
-            const totalPhotos =
-              laborPhotos[shift.key].length + existingPhotos.labor[shift.key].length;
-            const required = shift.key === 'regular' ? regularActiveSlots.length : 2;
-            const reqText = shift.key === 'regular' ? `(${regularActiveSlots.join('/')})` : '(เข้า/ออก)';
-            if (totalPhotos < required) {
-              enqueueSnackbar(
-                `กรุณาแนบรูปถ่ายแรงงาน (${shift.label}) ให้ครบ ${required} รูป ${reqText}`,
-                { variant: 'error' }
-              );
-              return;
-            }
-          }
-        }
-      }
+      // Per-shift labour photos (เวลาทำงานปกติ / OT เช้า / OT เที่ยง / OT เย็น) are no longer
+      // collected — site photos are the only attachment a report needs. The old per-shift
+      // requirement check used to live here.
     }
 
     if (selectedWorkers.length === 0 && readonlySupportWorkers.length === 0 && !fmSelfPerformed) {
@@ -2726,8 +2708,8 @@ export default function DailyReportPage() {
                         textTransform: 'none',
                         fontWeight: 700,
                         color: pageMode === tab.id ? '#ffffff' : '#6b7280',
-                        bgcolor: pageMode === tab.id ? '#FF7F32' : 'transparent',
-                        boxShadow: pageMode === tab.id ? '0 4px 14px rgba(255, 127, 50, 0.3)' : 'none',
+                        bgcolor: pageMode === tab.id ? '#FF7A1A' : 'transparent',
+                        boxShadow: pageMode === tab.id ? '0 4px 14px rgba(255, 122, 26, 0.3)' : 'none',
                         '&:hover': {
                           bgcolor: pageMode === tab.id ? '#e06b24' : 'rgba(0, 0, 0, 0.04)',
                         },
@@ -2786,7 +2768,7 @@ export default function DailyReportPage() {
                       overflow: 'hidden',
                       border: 'none',
                       boxShadow: 'none',
-                      background: 'linear-gradient(180deg, #2c2437 0%, #201b2b 100%)',
+                      background: 'linear-gradient(180deg, #2A2F55 0%, #0F1226 100%)',
                     }}
                   >
                     <Box sx={{ p: 3, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
@@ -2808,7 +2790,7 @@ export default function DailyReportPage() {
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              color: '#FF7F32',
+                              color: '#FF7A1A',
                               flexShrink: 0,
                             }}
                           >
@@ -2859,7 +2841,7 @@ export default function DailyReportPage() {
                             },
                             '&.Mui-focused': {
                               bgcolor: 'rgba(255, 255, 255, 0.15)',
-                              border: '1px solid #FF7F32',
+                              border: '1px solid #FF7A1A',
                             }
                           },
                         }}
@@ -2902,8 +2884,8 @@ export default function DailyReportPage() {
                                 color: isFinishDisabled
                                   ? 'rgba(255,255,255,0.25)'
                                   : activeTab === tab.id ? '#ffffff' : 'rgba(255, 255, 255, 0.7)',
-                                bgcolor: activeTab === tab.id && !isFinishDisabled ? '#FF7F32' : 'transparent',
-                                boxShadow: activeTab === tab.id && !isFinishDisabled ? '0 4px 14px rgba(255, 127, 50, 0.3)' : 'none',
+                                bgcolor: activeTab === tab.id && !isFinishDisabled ? '#FF7A1A' : 'transparent',
+                                boxShadow: activeTab === tab.id && !isFinishDisabled ? '0 4px 14px rgba(255, 122, 26, 0.3)' : 'none',
                                 '&:hover': {
                                   bgcolor: isFinishDisabled ? 'transparent' : activeTab === tab.id ? '#e06b24' : 'rgba(255, 255, 255, 0.08)',
                                 },
@@ -2958,7 +2940,7 @@ export default function DailyReportPage() {
                                   const unlockUntil = parseSafeDate(unlockedDates[dateStr].unlockedUntil) || new Date(0);
                                   hasValidUnlock = unlockUntil > new Date();
                                 }
-                                if (isLocked && !hasValidUnlock) {
+                                if (isLocked && !hasValidUnlock && !canBackdateWithoutUnlock) {
                                   setUnlockRequestDate(draftDate);
                                   setIsUnlockRequestDialogOpen(true);
                                 }
@@ -3244,7 +3226,15 @@ export default function DailyReportPage() {
                                     }
                                   }
 
-                                  if (isMissingReport && isLocked && !hasValidUnlock && pageMode !== 'requests') {
+                                  // AM backdates on behalf of staff, so it is not diverted to
+                                  // the unlock-request dialog — it opens the date and writes.
+                                  if (
+                                    isMissingReport &&
+                                    isLocked &&
+                                    !hasValidUnlock &&
+                                    !canBackdateWithoutUnlock &&
+                                    pageMode !== 'requests'
+                                  ) {
                                     setUnlockRequestDate(newValue);
                                     setIsUnlockRequestDialogOpen(true);
                                     return;
@@ -3476,6 +3466,43 @@ export default function DailyReportPage() {
                                 </Box>
                               )}
 
+                              {/* The one lock inside isFormDisabled that used to be silent: the form
+                                  stayed fully editable and only the save buttons went dead. Say so, and
+                                  offer the way out (an unlock) instead of leaving the user to guess. */}
+                              {isReportSubmittedAndPast && !hasValidUnlock && (
+                                <Box
+                                  sx={{
+                                    p: 2,
+                                    mb: 3,
+                                    borderRadius: '12px',
+                                    bgcolor: '#fffbeb',
+                                    border: '1px solid #fcd34d',
+                                    color: '#92400e',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 1.5,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  <Lock size={24} color="#f59e0b" />
+                                  <Box sx={{ flex: 1, minWidth: 200 }}>
+                                    <Typography variant="subtitle2" fontWeight={800}>
+                                      รายงานวันนี้ส่งไปแล้ว และย้อนหลังเกิน 3 วัน
+                                    </Typography>
+                                    <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                                      ดูได้อย่างเดียว ถ้าต้องการแก้รายชื่อแรงงาน DC หรือเวลาทำงาน กรุณาขอปลดล็อกจากหัวหน้างานก่อน
+                                    </Typography>
+                                  </Box>
+                                  <Button
+                                    variant="contained"
+                                    color="warning"
+                                    onClick={() => setUnlockRequestDate(reportDate)}
+                                    sx={{ borderRadius: '999px', fontWeight: 700, px: 3, boxShadow: 'none' }}
+                                  >
+                                    ขอปลดล็อก
+                                  </Button>
+                                </Box>
+                              )}
 
                               <Box sx={{ mb: 4 }}>
                                 <Box
@@ -3514,7 +3541,10 @@ export default function DailyReportPage() {
                                         bgcolor: '#3b82f6',
                                         width: { xs: '100%', md: 'auto' },
                                       }}
-                                      disabled={isDateLockedByWagePeriod || isAfterCompletion || requestLocked || fmSelfPerformed}
+                                      // isFormDisabled is the single lock the save buttons use. Listing a
+                                      // narrower set here let a locked report be edited and then refuse to
+                                      // save, with nothing on screen saying why.
+                                      disabled={isFormDisabled || fmSelfPerformed}
                                     >
                                       เลือกแรงงาน DC
                                     </Button>
@@ -3522,7 +3552,7 @@ export default function DailyReportPage() {
                                       control={
                                         <Checkbox
                                           checked={fmSelfPerformed}
-                                          disabled={selectedWorkers.length > 0 || isDateLockedByWagePeriod || isAfterCompletion || requestLocked}
+                                          disabled={selectedWorkers.length > 0 || isFormDisabled}
                                           onChange={(e) => {
                                             setFmSelfPerformed(e.target.checked);
                                             if (e.target.checked) setSelectedWorkers([]);
@@ -3578,6 +3608,7 @@ export default function DailyReportPage() {
                                           onUploadCert={(f: File | null) => handleCertUpload(worker.id, f)}
                                           onRemove={() => removeWorker(worker.id)}
                                           index={readonlySupportWorkers.length + idx + 1}
+                                          isReadOnly={isFormDisabled}
                                         />
                                       ))}
                                     </Box>
@@ -3704,6 +3735,7 @@ export default function DailyReportPage() {
                                             }
                                             onRemove={() => removeWorker(worker.id)}
                                             index={readonlySupportWorkers.length + idx + 1}
+                                            isReadOnly={isFormDisabled}
                                           />
                                         ))}
                                       </TableBody>
@@ -3908,7 +3940,11 @@ export default function DailyReportPage() {
                                            if (isActingAsSupport) {
                                              return tab.current > 0;
                                            }
-                                           return tab.id === 'site' || activeShifts[tab.id as keyof typeof activeShifts];
+                                           // Shift photos are no longer collected, so only the site tab is
+                                           // offered. A shift tab still shows — read-only — when this report
+                                           // already holds photos taken before the change, so that history
+                                           // stays reachable instead of being orphaned in storage.
+                                           return tab.id === 'site' || tab.current > 0;
                                          })
                                         .map((tab: any) => {
                                           const isComplete = tab.current >= tab.required;
@@ -4017,25 +4053,25 @@ export default function DailyReportPage() {
                                         renderLaborShiftPhotoGrid(
                                           'regular',
                                           'เวลาทำงานปกติ',
-                                          isProgressLocked
+                                          true // read-only: kept to view photos attached before shift photos were dropped
                                         )}
                                       {activePhotoTab === 'otMorning' &&
                                         renderLaborShiftPhotoGrid(
                                           'otMorning',
                                           'OT เช้า',
-                                          isProgressLocked
+                                          true // read-only: kept to view photos attached before shift photos were dropped
                                         )}
                                       {activePhotoTab === 'otNoon' &&
                                         renderLaborShiftPhotoGrid(
                                           'otNoon',
                                           'OT เที่ยง',
-                                          isProgressLocked
+                                          true // read-only: kept to view photos attached before shift photos were dropped
                                         )}
                                       {activePhotoTab === 'otEvening' &&
                                         renderLaborShiftPhotoGrid(
                                           'otEvening',
                                           'OT เย็น',
-                                          isProgressLocked
+                                          true // read-only: kept to view photos attached before shift photos were dropped
                                         )}
                                     </Box>
                                     </Box>

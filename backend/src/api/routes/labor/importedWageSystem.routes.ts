@@ -6,14 +6,23 @@
 import { Router, Request, Response } from 'express';
 import { importedWageSystemService } from '../../../services/wage/ImportedWageSystemService';
 import { AppError } from '../../middleware/errorHandler';
+import { authenticate } from '../../middleware/auth';
+import { authorize } from '../../middleware/authorize';
 
 const router = Router();
+
+// Every endpoint below exposes imported wage data, so it requires a signed-in
+// user. Mirrors wagePeriods.routes.ts, the closest sibling route.
+router.use(authenticate);
+
+// Roles allowed to read imported wage data (same set as wagePeriods.routes.ts).
+const WAGE_READERS = ['AM', 'PM', 'PD', 'MD'] as const;
 
 /**
  * GET /api/imported-wage-system
  * List all project-contractor groups
  */
-router.get('/', async (_req: Request, res: Response) => {
+router.get('/', authorize([...WAGE_READERS]), async (_req: Request, res: Response) => {
   try {
     const list = await importedWageSystemService.getAll();
     res.json({
@@ -32,7 +41,7 @@ router.get('/', async (_req: Request, res: Response) => {
  * GET /api/imported-wage-system/projects
  * Get list of unique projects
  */
-router.get('/projects', async (_req: Request, res: Response) => {
+router.get('/projects', authorize([...WAGE_READERS]), async (_req: Request, res: Response) => {
   try {
     const projects = await importedWageSystemService.getUniqueProjects();
     res.json({
@@ -51,7 +60,7 @@ router.get('/projects', async (_req: Request, res: Response) => {
  * GET /api/imported-wage-system/by-project/:projectName
  * Get all contractor-position groups for a specific project
  */
-router.get('/by-project/:projectName', async (req: Request, res: Response) => {
+router.get('/by-project/:projectName', authorize([...WAGE_READERS]), async (req: Request, res: Response) => {
   try {
     const { projectName } = req.params;
     const decodedProject = decodeURIComponent(projectName);
@@ -73,7 +82,7 @@ router.get('/by-project/:projectName', async (req: Request, res: Response) => {
  * GET /api/imported-wage-system/:id
  * Get details for a specific project/contractor group
  */
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', authorize([...WAGE_READERS]), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const doc = await importedWageSystemService.getById(id);

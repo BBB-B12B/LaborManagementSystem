@@ -15,6 +15,23 @@ function actsAsLeader(userRole: string | undefined, _projectId: string): boolean
   return userRole === 'LD' || userRole === 'AM';
 }
 
+// Roles that may create/rename/delete a Work Order and set who leads it. This mirrors
+// exactly who can reach the two Workspace dialogs that call these endpoints, so the API
+// is no longer wider than the UI. AM is excluded on purpose: an AM leads work orders, so
+// letting one edit a Work Order would let it appoint itself. WBS import creates its own
+// configs through POST /tasks/import-wbs and is unaffected by this list.
+const WORK_ORDER_MANAGER_ROLES = ['MD', 'PD', 'PM', 'PE', 'OE', 'GOD'];
+
+function assertCanManageWorkOrders(req: Request, action: string): void {
+  const userRole = (req as AuthRequest).user?.roleCode;
+  if (!userRole || !WORK_ORDER_MANAGER_ROLES.includes(userRole)) {
+    throw new AppError(
+      `คุณไม่มีสิทธิ์${action}หมวดงานหลัก (Only MD/PD/PM/PE/OE can manage Work Orders)`,
+      403
+    );
+  }
+}
+
 async function validateLeaderAccess(userId: string, projectId: string, workOrderCode: string): Promise<boolean> {
   if (!projectId || !workOrderCode) return false;
   const doc = await db
@@ -82,10 +99,7 @@ router.post('/work-orders', async (req: Request, res: Response, next: NextFuncti
     if (!projectId) throw new AppError('projectId is required', 400);
 
     const authReq = req as AuthRequest;
-    const userRole = authReq.user?.roleCode;
-    if (userRole === 'LD') {
-      throw new AppError('คุณไม่มีสิทธิ์สร้างหมวดงานหลัก (Only Admin/PM/Engineers can manage Work Orders)', 403);
-    }
+    assertCanManageWorkOrders(req, 'สร้าง');
 
     const data = await projectConfigService.createWorkOrder(projectId, req.body, authReq.user?.id || 'system');
     res.status(201).json({ success: true, data });
@@ -100,10 +114,7 @@ router.put('/work-orders/:code', async (req: Request, res: Response, next: NextF
     if (!projectId) throw new AppError('projectId is required', 400);
 
     const authReq = req as AuthRequest;
-    const userRole = authReq.user?.roleCode;
-    if (userRole === 'LD') {
-      throw new AppError('คุณไม่มีสิทธิ์แก้ไขหมวดงานหลัก (Only Admin/PM/Engineers can manage Work Orders)', 403);
-    }
+    assertCanManageWorkOrders(req, 'แก้ไข');
 
     await projectConfigService.updateWorkOrder(projectId, code, req.body, authReq.user?.id || 'system');
     res.json({ success: true, message: 'Updated successfully' });
@@ -117,11 +128,7 @@ router.delete('/work-orders/:code', async (req: Request, res: Response, next: Ne
     const { projectId, code } = req.params;
     if (!projectId) throw new AppError('projectId is required', 400);
 
-    const authReq = req as AuthRequest;
-    const userRole = authReq.user?.roleCode;
-    if (userRole === 'LD') {
-      throw new AppError('คุณไม่มีสิทธิ์ลบหมวดงานหลัก (Only Admin/PM/Engineers can manage Work Orders)', 403);
-    }
+    assertCanManageWorkOrders(req, 'ลบ');
 
     await projectConfigService.deleteWorkOrder(projectId, code);
     res.json({ success: true, message: 'Deleted successfully' });

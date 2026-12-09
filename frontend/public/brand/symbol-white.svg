@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="Labor Management System construction and check symbol"><defs>
+  <linearGradient id="orangeGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FF9B42"/><stop offset="0.48" stop-color="#FF7A1A"/><stop offset="1" stop-color="#F15B10"/></linearGradient>
+  <linearGradient id="navyGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#303758"/><stop offset="0.52" stop-color="#191D34"/><stop offset="1" stop-color="#0F1226"/></linearGradient>
+ </defs><g transform="translate(10 10) scale(1)" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M26 91 L109 34 L188 91"/>
+ <path d="M49 76 V187"/>
+ <path d="M109 37 V184"/>
+ <path d="M169 76 V129"/>
+ <path d="M30 117 L109 76 L177 112"/>
+ <path d="M30 152 L109 110 L159 137"/>
+ <path d="M27 201 Q73 182 122 188"/></g><g transform="translate(10 10) scale(1)"><rect x="126" y="131" width="82" height="79" rx="12" fill="#FF7A1A"/><path d="M144 170 L160 186 L188 155" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>
