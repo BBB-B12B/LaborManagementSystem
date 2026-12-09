@@ -161,6 +161,10 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
   const userRoleUpper = String(user?.roleCode || user?.roleId || '').toUpperCase();
   const canApproveUnlock = UNLOCK_APPROVER_ROLES.includes(userRoleUpper);
   const canApprove = canApproveUnlock;
+  // Mirrors TaskService.submitDailyReport: AM may backdate past the 3-day window without
+  // unlocking first, so those days must not be drawn as locked for an AM. The revision
+  // boundary still applies to everyone, AM included.
+  const canBackdateWithoutUnlock = userRoleUpper === 'AM';
 
   const fetchReports = useCallback(async (forceRefresh = false) => {
     if (!resolvedTaskId || !open) return;
@@ -584,7 +588,7 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
     const boundDateStr = effectiveBoundaryDate ? format(effectiveBoundaryDate, 'yyyy-MM-dd') : '';
     const isBeforeBound = !!(boundDateStr && dateStr < boundDateStr);
 
-    const isLocked = (isPast && isBefore(day, subDays(today, 3)) && !isExplicitlyUnlocked) || (isBeforeBound && !isExplicitlyUnlocked);
+    const isLocked = (isPast && isBefore(day, subDays(today, 3)) && !isExplicitlyUnlocked && !canBackdateWithoutUnlock) || (isBeforeBound && !isExplicitlyUnlocked);
     const isMissingReport = (isPast || isBeforeBound) && !hasReport && !outsideCurrentMonth;
 
     let badgeColor = undefined;

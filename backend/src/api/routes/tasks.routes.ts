@@ -1877,7 +1877,14 @@ router.post('/:id/reports', async (req: Request, res: Response, next: NextFuncti
 
     const reportData = req.body;
     const isSupportReport = req.body.isSupportReport === true;
-    await taskService.submitDailyReport(id, reportData, userId, isSupportReport);
+    // Role decides whether the 3-day backdating window applies (AM is exempt), and who
+    // is writing decides whether they may report on this subtask at all.
+    const authUser = (req as AuthRequest).user;
+    const userRole = authUser?.roleCode;
+    await taskService.submitDailyReport(id, reportData, userId, isSupportReport, userRole, {
+      memberId: authUser?.id,
+      employeeId: authUser?.employeeId,
+    });
 
     res.status(201).json({
       success: true,

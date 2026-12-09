@@ -617,11 +617,15 @@ export default function WorkspacePage() {
     if (projectId) {
       setLoadingWoEditLeaders(true);
       try {
-        const [leadersRes, configsRes] = await Promise.all([
+        // AM owns work orders just like LD (actsAsLeader() in tasks.routes.ts treats the
+        // two the same), so both roles must be offered here. This dialog used to fetch LD
+        // only, which made an AM impossible to pick — WorkOrderConfigModal already does this.
+        const [ldRes, amRes, configsRes] = await Promise.all([
           memberService.getAllUsers({ roleId: 'LD', projectId, pageSize: 1000 }),
+          memberService.getAllUsers({ roleId: 'AM', projectId, pageSize: 1000 }),
           projectConfigService.getWorkOrders(projectId)
         ]);
-        setWoEditLeaders(leadersRes.users || []);
+        setWoEditLeaders([...(amRes.users || []), ...(ldRes.users || [])]);
         
         // Find current AssignLD config
         const currentWoConfig = configsRes.find(cfg => cfg.code === workOrderCode || cfg.id === workOrderCode);
@@ -1185,6 +1189,21 @@ export default function WorkspacePage() {
             ...(resFm.users || []),
             ...(resSe.users || []),
           ];
+          // An AM logs the work it creates, so it must be able to put itself on a card
+          // here too — not only in TaskCreateModal, which already does exactly this
+          // (see TaskCreateModal.tsx). Only the signed-in AM is added, never other AM
+          // accounts, so this does not widen who else can be assigned.
+          const isAM = user?.roleCode === 'AM' || (user as any)?.roleId === 'AM';
+          if (isAM && user?.id && !combined.find((u: any) => u.id === user.id)) {
+            combined.unshift({
+              id: user.id,
+              employeeId: user.employeeId || user.id,
+              name: user.name,
+              roleId: 'AM',
+              projectLocationIds: user.projectLocationIds || [],
+              isActive: true,
+            } as any);
+          }
           setFmUsers(combined);
         } catch (err) {
           console.error('Failed to fetch FM and SE users', err);
@@ -1236,7 +1255,7 @@ export default function WorkspacePage() {
   const filteredFms = useMemo(() => {
     const validFms = fmUsers.filter((u) => 
       u.roleId !== 'GOD' && 
-      (u.roleId === 'FM' || u.roleId === 'SE') && 
+      (u.roleId === 'FM' || u.roleId === 'SE' || u.roleId === 'AM') && 
       (u as any).systemCode !== 'AS' && 
       (u as any).SystemCode !== 'AS'
     );
@@ -1263,7 +1282,7 @@ export default function WorkspacePage() {
   const editFilteredFms = useMemo(() => {
     const validFms = fmUsers.filter((u) => 
       u.roleId !== 'GOD' && 
-      (u.roleId === 'FM' || u.roleId === 'SE') && 
+      (u.roleId === 'FM' || u.roleId === 'SE' || u.roleId === 'AM') && 
       (u as any).systemCode !== 'AS' && 
       (u as any).SystemCode !== 'AS'
     );
@@ -2153,11 +2172,13 @@ export default function WorkspacePage() {
               handleQuickAssignSubtaskClick(t, st);
               setMobileDrawerOpen(false);
             } : undefined}
-            onEditWorkOrder={canEditWorkspace && user?.roleCode !== 'LD' ? (wId, wName) => {
+            // Same role test as the desktop tree above: AM leads work orders, so it must
+            // not be able to edit one and appoint itself. This used to exclude LD only.
+            onEditWorkOrder={canEditWorkspace && !['LD', 'AM'].includes(user?.roleCode ?? '') ? (wId, wName) => {
               handleEditWorkOrderOpen(wId, wName);
               setMobileDrawerOpen(false);
             } : undefined}
-            onDeleteWorkOrder={canEditWorkspace && user?.roleCode !== 'LD' ? (wId, wName) => {
+            onDeleteWorkOrder={canEditWorkspace && !['LD', 'AM'].includes(user?.roleCode ?? '') ? (wId, wName) => {
               handleDeleteWorkOrderOpen(wId, wName);
               setMobileDrawerOpen(false);
             } : undefined}

@@ -1,15 +1,3 @@
-task: T-054 · Eliminate mobile/PC logic-drift (daily-reports + workspace) — single-source logic, CSS-only responsive
+task: Release-readiness check before pushing this session's work
 phase: done
-next: user to browser-verify OT toggle + DC buttons on real mobile (authed page); optional separate task — audit page-components/daily-reports/mobile/ leftover files (DailyReportForm/UploadDialog/ExcelImportModal — possible duplicates of components/).
-
-## Summary (2026-07-13)
-- S1 · SHIFT_DEFAULT_TIMES const shared by WorkerTableRow (desktop) + WorkerMobileCard (mobile); removed mobile OT "requires regular" gate (the reported bug); unified otMorning default 08:00-12:00 -> 06:00-08:00 (user-confirmed)
-- S2 · DC header responsive (flexDirection xs:column/md:row, full-width button on xs)
-- S3 · bucketedColumns useMemo shared by both workspace kanban branches (killed allMobileColTasks/allColumnTasks/mobileHiddenTasks forks)
-- S4 · git rm 3 dead files (mobile/create.tsx, DailyReportEntryModal.tsx, DailyReportDashboard.tsx); index_files.json synced (-3)
-- +drift#3 · bulk OT picker defaults wired to SHIFT_DEFAULT_TIMES (found during verify, user-confirmed)
-- Plan skeptical-reviewed (revise -> go) before execution
-- tsc EXIT=0 · 0 dangling refs · index_files.json valid JSON
-- NOT DONE by assistant: browser behavioral test (authed page, cannot log in per security policy)
-
-prev_done: T-053 (bug fix + verified), T-049 (verified), T-047/T-048 (verified).
+next: Builds are green (backend tsc, frontend next build, 35/35 tests) and no secrets would ship. Blockers to clear first: (1) nothing verified on screen - no AM/FM test account; (2) the tree mixes this session's 8 source files with pre-existing changes under functions/**, root package.json, scripts/generate-frontend-env.js and 55 untracked logo-kit files; (3) both deploy workflows fire on push to main, so merging auto-deploys Cloud Run + hosting + 9 functions; pushing brand-rollout alone deploys nothing; (4) P001/ARC + P001/STR still have no work-order leader. Nothing committed; branch brand-rollout has no upstream and 7f831b4 is unpushed.
