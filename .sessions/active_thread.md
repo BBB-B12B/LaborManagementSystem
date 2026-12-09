@@ -1,3 +1,3 @@
-task: Commit this session's work separately from unrelated changes and push the branch
+task: Record the user's on-screen test result and downgrade the P001 finding
 phase: done
-next: 64fecae pushed on brand-rollout (tracking origin now); it carries the earlier unpushed 7f831b4 brand commit too. No deploy ran - both workflows fire only on push to main. Unrelated changes deliberately left dirty: functions/**, root package.json, scripts/generate-frontend-env.js, LMS_Structure_Task_Logo_Kit/. No PR opened yet. Still unverified on screen, and P001/ARC + P001/STR still have no work-order leader.
+next: User tested the AM flow on screen and it works, which clears the one caveat the PR body still carries. P001 is not in live use, so finding 2 drops from blocking to a launch-checklist item (set a work-order leader on P001/ARC and P001/STR before that project opens). docs/AUDIT_AM_FLOW.md updated locally but NOT pushed, and PR #1's description still says "Not verified on screen".
