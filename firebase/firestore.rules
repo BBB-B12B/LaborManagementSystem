@@ -35,9 +35,8 @@ service cloud.firestore {
     // Users collection
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin() || request.auth.uid == userId;
-      allow delete: if isAdmin();
+      // Username/password, active state, roles and sites are controlled by the LMS backend.
+      allow create, update, delete: if false;
     }
 
     // Email binding and identifier ownership are server-managed only.
@@ -46,6 +45,10 @@ service cloud.firestore {
     }
 
     match /lmsPrivateLoginIdentifierClaims/{identifier} {
+      allow read, write: if false;
+    }
+
+    match /lmsPrivateSiteTalentInvitations/{inviteHash} {
       allow read, write: if false;
     }
 

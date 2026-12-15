@@ -10,12 +10,39 @@ import { body, validationResult } from 'express-validator';
 import { loginEmailEnabled } from '../../services/auth/LoginEmail';
 import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
+import { rateLimit } from 'express-rate-limit';
+import { issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
 import { activityService } from '../../services/activity/ActivityService';
 
 const router = Router();
 
 router.get('/login-options', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json({ success: true, data: { emailEnabled: loginEmailEnabled() } });
+  res.set('Cache-Control', 'no-store').json({ success: true, data: { emailEnabled: loginEmailEnabled(), siteTalentRegistration: siteTalentRegistrationEnabled() } });
+});
+
+const joinLimiter = rateLimit({windowMs: 60_000, limit: 8, standardHeaders: true, legacyHeaders: false});
+function bearer(req: Request) {
+  const header = req.get('authorization') ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7) : '';
+}
+function siteTalentError(res: Response, error: unknown) {
+  const status = error instanceof AppError ? error.statusCode : 503;
+  return res.status(status).json({success:false,error:status>=500?'LMS unavailable':(error as Error).message});
+}
+router.get('/sitetalent/scope', async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { return res.json({success:true,data:await readSiteTalentScope(bearer(req))}); }
+  catch(e) { return siteTalentError(res,e); }
+});
+router.post('/sitetalent/enroll', joinLimiter, async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { return res.status(201).json({success:true,data:await redeemSiteTalentInvitation(req.body ?? {})}); }
+  catch(e) { return siteTalentError(res,e); }
+});
+router.post('/sitetalent/invitations', joinLimiter, async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { return res.status(201).json({success:true,data:await issueSiteTalentInvitation(bearer(req),req.body ?? {})}); }
+  catch(e) { return siteTalentError(res,e); }
 });
 
 /**
