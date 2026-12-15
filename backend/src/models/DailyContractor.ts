@@ -1,3 +1,5 @@
+import type { PortraitGallery } from "../services/siteTalent/portraitMetadata";
+
 /**
  * DailyContractor Model
  * แรงงานรายวัน (DC)
@@ -36,6 +38,8 @@ export interface AttendanceStats {
 }
 
 export interface DailyContractor {
+  /** Internal metadata; only the authenticated portrait service may write this optional field. */
+  portraitGallery?: PortraitGallery;
   id: string;
   employeeId: string;
   username?: string;

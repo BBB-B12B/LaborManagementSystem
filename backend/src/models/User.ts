@@ -1,3 +1,5 @@
+import type { PortraitGallery } from "../services/siteTalent/portraitMetadata";
+
 /**
  * User Model
  * ผู้ใช้งานระบบ
@@ -9,6 +11,8 @@
 export type Department = 'PD01' | 'PD02' | 'PD03' | 'PD04' | 'PD05' | 'HO' | 'WH';
 
 export interface User {
+  /** Internal metadata; only the authenticated portrait service may write this optional field. */
+  portraitGallery?: PortraitGallery;
   id: string;
   employeeId: string;
   username: string;
