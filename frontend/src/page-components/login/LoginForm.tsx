@@ -5,7 +5,8 @@
  * Form with username/password fields using React Hook Form and Zod validation
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { authService } from '@/services/api/auth.service';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -53,6 +54,15 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     },
   });
 
+  const [emailEnabled, setEmailEnabled] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    authService.getLoginOptions().then(data => {
+      if (mounted) setEmailEnabled(data.emailEnabled === true);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
   const handleTogglePasswordVisibility = () => {
     setShowPassword((prev) => !prev);
   };
@@ -87,7 +97,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         render={({ field }) => (
           <TextField
             {...field}
-            label={t('auth.username')}
+            label={emailEnabled ? 'Username หรือ Email' : t('auth.username')}
+            type="text"
             fullWidth
             margin="normal"
             error={!!errors.username}

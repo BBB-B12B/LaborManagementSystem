@@ -7,11 +7,16 @@
 
 import { Router, Request, Response } from 'express';
 import { body, validationResult } from 'express-validator';
+import { loginEmailEnabled } from '../../services/auth/LoginEmail';
 import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { activityService } from '../../services/activity/ActivityService';
 
 const router = Router();
+
+router.get('/login-options', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ success: true, data: { emailEnabled: loginEmailEnabled() } });
+});
 
 /**
  * POST /api/auth/login
@@ -20,8 +25,8 @@ const router = Router();
 router.post(
   '/login',
   [
-    body('username').notEmpty().withMessage('Username is required'),
-    body('password').notEmpty().withMessage('Password is required'),
+    body('username').isString().bail().trim().isLength({ min: 1, max: 254 }).withMessage('Username or email is required'),
+    body('password').isString().bail().isLength({ min: 1, max: 1024 }).withMessage('Password is required'),
   ],
   async (req: Request, res: Response) => {
     try {

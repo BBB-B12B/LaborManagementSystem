@@ -42,6 +42,7 @@ import type {
 import { Layout, ProtectedRoute } from '@/components/layout';
 import { UserImportDialog } from '@/page-components/member-management/components/UserImportDialog';
 import { api } from '@/services/api/client';
+import { authService } from '@/services/api/auth.service';
 
 /**
  * Member Management List Page
@@ -227,6 +228,7 @@ export default function MemberManagementPage() {
     const { default: ExcelJS } = await import('exceljs');
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Users');
+    const emailEnabled = await authService.getLoginOptions().then(options => options.emailEnabled).catch(() => false);
 
     ws.columns = [
       { header: 'Employee ID', key: 'empId', width: 16 },
@@ -238,6 +240,7 @@ export default function MemberManagementPage() {
       { header: 'Project Location IDs (comma-separated)', key: 'projects', width: 42 },
       { header: 'Is Active (TRUE/FALSE)', key: 'isActive', width: 22 },
       { header: 'Notes', key: 'notes', width: 28 },
+      ...(emailEnabled ? [{ header: 'Email', key: 'email', width: 34 }] : []),
     ];
 
     ws.getRow(1).eachCell(cell => {
@@ -246,7 +249,7 @@ export default function MemberManagementPage() {
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
     });
 
-    ws.addRow(['EMP001', 'somchai.j', 'Pass@1234', 'สมชาย ใจดี', 'FM', 'PD01', '', 'TRUE', 'หัวหน้าไซต์']);
+    ws.addRow(['EMP001', 'somchai.j', 'Pass@1234', 'สมชาย ใจดี', 'FM', 'PD01', '', 'TRUE', 'หัวหน้าไซต์', ...(emailEnabled ? ['somchai@example.invalid'] : [])]);
 
     for (let row = 2; row <= 1000; row++) {
       ws.getCell(`E${row}`).dataValidation = {

@@ -42,8 +42,7 @@ export default function LoginPage() {
       login(response.user, response.token);
       router.push('/');
     } catch (err: any) {
-      console.error('Login failed:', err);
-      const errorMessage = err.response?.data?.message || err.message || t('auth.loginError');
+      const errorMessage = err.response?.status === 401 ? 'ชื่อผู้ใช้ อีเมล หรือรหัสผ่านไม่ถูกต้อง' : t('auth.loginError');
       setError(errorMessage);
     } finally {
       setIsLoading(false);

@@ -9,7 +9,7 @@ import { Router, Request, Response } from 'express';
 import { body, query, validationResult } from 'express-validator';
 import multer from 'multer';
 import { userService } from '../../services/auth/UserService';
-import { CreateUserInput } from '../../models/User';
+import { CreateUserInput, User } from '../../models/User';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../../utils/logger';
 import { authenticate, type AuthRequest } from '../middleware/auth';
@@ -19,6 +19,8 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
 });
+
+const safeUserResponse = ({ passwordHash: _hash, rawPassword: _raw, ...publicProfile }: User) => publicProfile;
 
 const normalizeKey = (value: string): string => value.trim().toLowerCase();
 
@@ -155,7 +157,7 @@ router.get(
       res.json({
         success: true,
         data: {
-          users: result.items,
+          users: result.items.map(safeUserResponse),
           total: result.total,
           page: result.page,
           pageSize: result.pageSize,
@@ -185,7 +187,7 @@ router.get('/:id', authorize(['AM', 'PM', 'PD', 'SE']), async (req: Request, res
 
     res.json({
       success: true,
-      data: user,
+      data: safeUserResponse(user),
     });
   } catch (error: any) {
     const statusCode = error.statusCode || 500;
@@ -222,7 +224,7 @@ router.post(
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         const fieldErrors = errors.array().map((e: any) => `${e.path ?? e.param}: ${e.msg}`).join('; ');
-        logger.error('[POST /api/users] Validation failed', { errors: errors.array(), body: req.body });
+        logger.warn('[POST /api/users] Validation failed', { fields: errors.array().map((e: any) => e.path ?? e.param) });
         throw new AppError(`Validation failed — ${fieldErrors}`, 400);
       }
 
@@ -238,6 +240,7 @@ router.post(
 
       const payload: CreateUserInput = {
         username: req.body.username,
+        email: req.body.email,
         password: req.body.password,
         name: req.body.name,
         employeeId: req.body.employeeId,
@@ -255,7 +258,7 @@ router.post(
 
       res.status(201).json({
         success: true,
-        data: user,
+        data: safeUserResponse(user),
       });
     } catch (error: any) {
       res.status(error.statusCode || 500).json({
@@ -303,6 +306,7 @@ router.post(
 
         const employeeId = getValue(row, 'Employee ID');
         const username = getValue(row, 'Username');
+        const email = getValue(row, 'Email');
         const password = getValue(row, 'Password');
         const fullName = getValue(row, 'Full Name');
         const roleIdRaw = getValue(row, 'Role ID');
@@ -349,6 +353,7 @@ router.post(
         const payload: CreateUserInput = {
           employeeId,
           username,
+          email: email || undefined,
           password,
           name: fullName,
           roleId,
@@ -405,7 +410,7 @@ router.put('/:id', authorize(['AM']), async (req: Request, res: Response) => {
 
     res.json({
       success: true,
-      data: user,
+      data: safeUserResponse(user),
     });
   } catch (error: any) {
     const statusCode = error.statusCode || 500;

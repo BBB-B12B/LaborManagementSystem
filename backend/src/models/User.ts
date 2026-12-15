@@ -25,6 +25,7 @@ export interface User {
   startDate: Date;
   projectLocationIds: string[];
   isActive: boolean;
+  isDeleted?: boolean;
   createdAt: Date;
   updatedAt: Date;
   createdBy: string;
@@ -54,6 +55,8 @@ export interface UserDTO {
  * User creation input
  */
 export interface CreateUserInput {
+  /** Pending login address, stored only in the private LMS identifier collections. */
+  email?: string;
   employeeId: string;
   username: string;
   password: string; // Plain text, will be hashed
@@ -69,6 +72,7 @@ export interface CreateUserInput {
  * User update input
  */
 export interface UpdateUserInput {
+  email?: string;
   employeeId?: string;
   username?: string;
   password?: string; // Plain text, will be hashed if provided
@@ -169,6 +173,7 @@ export const userConverter = {
       dateOfBirth: data.dateOfBirth ? parseDate(data.dateOfBirth) : undefined,
       startDate: parseDate(startDateValue),
       projectLocationIds: projectIds,
+      isDeleted: data.isDeleted === true,
       isActive: data.isActive !== undefined ? Boolean(data.isActive) : parseActive(data.Active),
       createdAt: parseDate(createdAtValue),
       updatedAt: parseDate(updatedAtValue),
