@@ -31,7 +31,7 @@ const conflict = () => new AppError('ชื่อผู้ใช้หรือ�
 /** Must be called before the account transaction writes the user profile. */
 export async function stageLoginIdentifiers(
   db: Firestore, tx: Transaction, uid: string,
-  beforeUsername: string | undefined, afterUsername: string, newEmail: string | undefined
+  beforeUsername: string | undefined, afterUsername: string, newEmail: string | undefined, verifiedByBoundInvite = false
 ) {
   const beforeName = beforeUsername ? normalizeUsername(beforeUsername) : undefined;
   const priorEmail = newEmail === undefined ? undefined :
@@ -57,8 +57,10 @@ export async function stageLoginIdentifiers(
       delete states.get(priorEmail)!.emailUid;
       delete states.get(priorEmail)!.verified;
     }
-    Object.assign(states.get(newEmail)!, { emailUid: uid, verified: false });
+    Object.assign(states.get(newEmail)!, { emailUid: uid, verified: verifiedByBoundInvite });
     tx.set(binding(db, uid), { email: newEmail, enrollmentId: randomUUID() });
+  } else if (newEmail && verifiedByBoundInvite) {
+    Object.assign(states.get(newEmail)!, { emailUid: uid, verified: true });
   }
   for (const [value, state] of states) {
     if (state.emailUid || state.usernameUid) tx.set(claim(db, value), state);
