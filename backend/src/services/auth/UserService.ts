@@ -7,8 +7,13 @@
 
 import bcrypt from 'bcrypt';
 import { collections } from '../../config/collections';
+import { db } from '../../config/firebase';
+import {
+  findVerifiedLoginEmailUid, loginEmailEnabled, matchingUsernameIds,
+  normalizeLoginEmail, normalizeUsername, stageLoginIdentifiers,
+} from './LoginEmail';
 import { BaseCrudService } from '../base/BaseCrudService';
-import { User, CreateUserInput, UpdateUserInput } from '../../models/User';
+import { User, CreateUserInput, UpdateUserInput, userConverter } from '../../models/User';
 import type { PaginatedResult, PaginationOptions } from '../base/BaseCrudService';
 
 import { AppError } from '../../api/middleware/errorHandler';
@@ -19,17 +24,11 @@ export class UserService extends BaseCrudService<User> {
     super(collections.users as any, 'users');
   }
 
-  private normalizeUsername(username: string): string {
-    // Strip zero-width and other invisible Unicode characters that can sneak in from Excel/CSV imports
-    // U+200B=Zero-Width Space, U+200C=ZWNJ, U+200D=ZWJ, U+FEFF=BOM, U+00AD=Soft Hyphen
-    return username.trim().toLowerCase().replace(/[\u200B\u200C\u200D\uFEFF\u00AD]/g, '');
-  }
-
   /**
    * Find user by username (Case Insensitive)
    */
   async findByUsername(username: string): Promise<User | null> {
-    const normalizedUsername = this.normalizeUsername(username);
+    const normalizedUsername = normalizeUsername(username);
     
     // 1. Try modern username field
     let users = await this.query([
@@ -44,6 +43,20 @@ export class UserService extends BaseCrudService<User> {
     }
     
     return users.length > 0 ? users[0] : null;
+  }
+
+  /** Preserve existing usernames; only verified, unambiguous aliases can log in. */
+  async findForSignIn(identifier: string): Promise<User | null> {
+    if (!loginEmailEnabled()) return this.findByUsername(identifier);
+    const email = normalizeLoginEmail(identifier);
+    const [usernames, emailUid] = await Promise.all([
+      matchingUsernameIds(db, normalizeUsername(identifier)),
+      email ? findVerifiedLoginEmailUid(db, email) : Promise.resolve(null),
+    ]);
+    if (emailUid) usernames.add(emailUid);
+    if (usernames.size !== 1) return null;
+    const uid = [...usernames][0];
+    return this.getById(uid);
   }
 
   /**
@@ -82,7 +95,12 @@ export class UserService extends BaseCrudService<User> {
    * Create a new user with password hashing
    */
   async createUser(input: CreateUserInput, createdBy: string): Promise<User> {
-    const normalizedUsername = this.normalizeUsername(input.username);
+    const { email: requestedEmail, password: _secret, ...accountInput } = input;
+    const email = normalizeLoginEmail(requestedEmail);
+    if (loginEmailEnabled() && !email) throw new AppError('กรุณากรอกอีเมลที่ถูกต้อง', 400);
+    if (!loginEmailEnabled() && requestedEmail) throw new AppError('ยังไม่เปิดใช้การเข้าสู่ระบบด้วยอีเมล', 400);
+    const normalizedUsername = normalizeUsername(input.username);
+    if (!normalizedUsername) throw new AppError('กรุณากรอกชื่อผู้ใช้', 400);
 
     const existingByEmpId = await this.findByEmployeeId(input.employeeId);
     if (existingByEmpId) {
@@ -98,7 +116,7 @@ export class UserService extends BaseCrudService<User> {
     const now = new Date();
 
     const userData = {
-      ...input,
+      ...accountInput,
       username: normalizedUsername, // Save as lowercase
       passwordHash,
       createdAt: now,
@@ -108,11 +126,15 @@ export class UserService extends BaseCrudService<User> {
       isActive: input.isActive ?? true,
     };
 
-    // Remove plain password from storage object if it exists (though CreateUserInput shouldn't have it generally if separated, but strictly cleaning)
-    delete (userData as any).password;
-
     // Use employeeId as the Firestore Document ID
-    return this.createWithId(input.employeeId, userData as any);
+    if (!loginEmailEnabled()) return this.createWithId(input.employeeId, userData as any);
+    const ref = this.collection.doc(input.employeeId);
+    await db.runTransaction(async tx => {
+      if ((await tx.get(ref)).exists) throw new AppError('รหัสพนักงานนี้มีอยู่ในระบบแล้ว', 409);
+      await stageLoginIdentifiers(db, tx, ref.id, undefined, normalizedUsername, email!);
+      tx.create(ref.withConverter(null), userConverter.toFirestore(userData));
+    });
+    return (await this.getById(ref.id))!;
   }
 
   /**
@@ -122,15 +144,19 @@ export class UserService extends BaseCrudService<User> {
     const user = await this.getById(id);
     if (!user) return null;
 
-    const updates: any = {
-      ...input,
-      updatedAt: new Date(),
-      updatedBy,
-    };
+    const { email: requestedEmail } = input;
+    const email = normalizeLoginEmail(requestedEmail);
+    if (requestedEmail && (!loginEmailEnabled() || !email))
+      throw new AppError('อีเมลไม่ถูกต้อง หรือยังไม่เปิดใช้การเข้าสู่ระบบด้วยอีเมล', 400);
+    const updates: Partial<Omit<User, 'id'>> = { updatedAt: new Date(), updatedBy };
+    const editable = ['employeeId','name','roleId','department','startDate','projectLocationIds','isActive'] as const;
+    for (const key of editable) {
+      if (input[key] !== undefined) Object.assign(updates, { [key]: input[key] });
+    }
 
     // Normalize username if being updated
     if (input.username) {
-      const normalizedUsername = this.normalizeUsername(input.username);
+      const normalizedUsername = normalizeUsername(input.username);
 
       // Check for duplicate only if username is changing
       if (normalizedUsername !== user.username) {
@@ -144,10 +170,19 @@ export class UserService extends BaseCrudService<User> {
 
     if (input.password) {
       updates.passwordHash = await bcrypt.hash(input.password, 10);
-      delete updates.password;
     }
 
-    return this.update(id, updates);
+    if (!loginEmailEnabled() || (!updates.username && !email)) return this.update(id, updates);
+    const ref = this.collection.doc(id);
+    await db.runTransaction(async tx => {
+      const current = (await tx.get(ref)).data();
+      if (!current) throw new AppError('ไม่พบบัญชีผู้ใช้', 404);
+      const afterUsername = updates.username || normalizeUsername(current.username);
+      if (!afterUsername) throw new AppError('กรุณากรอกชื่อผู้ใช้', 400);
+      await stageLoginIdentifiers(db, tx, id, current.username, afterUsername, email ?? undefined);
+      tx.update(ref, updates);
+    });
+    return this.getById(id);
   }
   async getAllUsers(options?: PaginationOptions & {
     roleId?: string;

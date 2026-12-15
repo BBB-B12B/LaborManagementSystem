@@ -38,6 +38,7 @@ export const userCreateSchema = z
   .object({
     // Username (unique, no spaces, 3-20 chars)
     username,
+    email: z.union([z.string().trim().email('กรุณากรอกอีเมลที่ถูกต้อง').max(254), z.literal('')]).optional(),
 
     // Password (min 8 chars, must contain letter and number) - FR-M-006
     password: strongPassword,
@@ -78,6 +79,7 @@ export const userUpdateSchema = z
   .object({
     // Username (unique, no spaces, 3-20 chars)
     username,
+    email: z.union([z.string().trim().email('กรุณากรอกอีเมลที่ถูกต้อง').max(254), z.literal('')]).optional(),
 
     // Password (optional - only if user wants to change it)
     password: z.string().optional(),

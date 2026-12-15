@@ -32,6 +32,7 @@ export const userCreateSchema = z.object({
     .min(3, errorMessages.minLength(3))
     .max(20, errorMessages.maxLength(20)),
   username: username.transform((value) => value.toLowerCase()),
+    email: z.union([z.string().trim().email().max(254), z.literal('')]).optional(),
   password: strongPassword,
   name: requiredString('ชื่อพนักงาน')
     .min(2, errorMessages.minLength(2))
@@ -49,6 +50,7 @@ export const userEditSchema = z
       .min(3, errorMessages.minLength(3))
       .max(20, errorMessages.maxLength(20)),
     username: username.transform((value) => value.toLowerCase()),
+    email: z.union([z.string().trim().email().max(254), z.literal('')]).optional(),
     password: optionalString,
     name: requiredString('ชื่อพนักงาน')
       .min(2, errorMessages.minLength(2))

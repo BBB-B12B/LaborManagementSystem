@@ -29,6 +29,7 @@ import {
 } from '@/validation/userManagementSchema';
 import { RoleSelect } from '@/components/forms/RoleSelect';
 import { DepartmentSelect } from '@/components/forms/DepartmentSelect';
+import { authService } from '@/services/api/auth.service';
 import { ProjectSelect } from '@/components/forms/ProjectSelect';
 
 export interface UserFormProps {
@@ -48,6 +49,7 @@ export function UserForm({
 }: UserFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const schema = mode === 'create' ? userCreateSchema : userUpdateSchema;
@@ -56,6 +58,7 @@ export function UserForm({
     () => ({
       employeeId: '',
       username: '',
+      email: '',
       password: '',
       name: '',
       projectLocationIds: [] as string[],
@@ -69,6 +72,7 @@ export function UserForm({
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<UserCreateFormData | UserUpdateFormData>({
     resolver: zodResolver(schema),
@@ -79,9 +83,21 @@ export function UserForm({
     reset(initialValues);
   }, [initialValues, reset]);
 
+  useEffect(() => {
+    let mounted = true;
+    authService.getLoginOptions().then(data => {
+      if (mounted) setEmailEnabled(data.emailEnabled === true);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
   const handleFormSubmit = async (data: UserCreateFormData | UserUpdateFormData) => {
     try {
       setSubmitError(null);
+      if (emailEnabled && mode === 'create' && !data.email?.trim()) {
+        setError('email', { message: 'กรุณากรอกอีเมล' });
+        return;
+      }
       await onSubmit(data);
     } catch (error: any) {
       const message = error.response?.data?.error || error.message || 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองอีกครั้ง';
@@ -203,6 +219,18 @@ export function UserForm({
               )}
             />
           </Grid>
+
+          {emailEnabled && <Grid item xs={12}>
+            <Controller name="email" control={control} render={({ field }) => (
+              <TextField {...field} value={field.value ?? ''}
+                label="Email" type="email" autoComplete="off" fullWidth size="small"
+                required={mode === 'create'} disabled={isLoading || isSubmitting}
+                error={!!errors.email} helperText={errors.email?.message ??
+                  (mode === 'edit' ? 'เว้นว่างเพื่อคงอีเมลเดิม อีเมลใหม่ต้องยืนยันก่อนใช้' :
+                    'เพิ่มในบัญชี LMS นี้ ใช้เข้าสู่ระบบได้หลังยืนยัน')}
+              />
+            )} />
+          </Grid>}
 
           {/* Row 3: ยืนยันรหัสผ่าน + Role */}
           <Grid item xs={12} md={6}>

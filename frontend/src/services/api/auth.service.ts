@@ -46,6 +46,9 @@ export interface LoginResponse {
  * Authentication Service
  */
 export const authService = {
+  async getLoginOptions(): Promise<{ emailEnabled: boolean }> {
+    return api.get<{ emailEnabled: boolean }>('/auth/login-options');
+  },
   /**
    * Login
    */
@@ -63,11 +66,8 @@ export const authService = {
 
         // Update response token to be ID Token (for immediate use if any)
         response.token = idToken;
-      } catch (error) {
-        console.error('Token exchange failed:', error);
-        // Fallback or re-throw?
-        // If exchange fails, we can't authenticate.
-        throw error;
+      } catch {
+        throw new Error('ไม่สามารถเริ่มเซสชันได้ กรุณาเข้าสู่ระบบใหม่');
       }
     }
 

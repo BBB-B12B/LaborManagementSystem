@@ -40,6 +40,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Email binding and identifier ownership are server-managed only.
+    match /lmsPrivateLoginEmailBindings/{uid} {
+      allow read, write: if false;
+    }
+
+    match /lmsPrivateLoginIdentifierClaims/{identifier} {
+      allow read, write: if false;
+    }
+
     // Roles collection
     match /roles/{roleId} {
       allow read: if isAuthenticated();
