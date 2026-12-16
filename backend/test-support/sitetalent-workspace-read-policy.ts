@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { allowWorkspaceProjectRead, workspaceReadScope } from '../src/services/auth/SiteTalentWorkspaceReadPolicy';
+const epoch = Date.parse('2026-12-16T08:00:00Z');
+const raw = 'demo-md|QA1|2026-12-16T10:00:00Z';
+const scope = workspaceReadScope(raw,epoch);
+const actor = { uid: 'demo-md', roleId: 'MD' };
+assert.deepEqual(scope,{uid:'demo-md',projectId:'QA1'});
+assert.equal(allowWorkspaceProjectRead(actor,['QA1'],scope),true);
+assert.equal(allowWorkspaceProjectRead({...actor,uid:'other'},['QA1'],scope),false);
+assert.equal(allowWorkspaceProjectRead({...actor,roleId:'GOD'},['QA1'],scope),false);
+assert.equal(allowWorkspaceProjectRead(actor,['QA1','QA2'],scope),false);
+assert.equal(allowWorkspaceProjectRead(actor,['QA2'],scope),false);
+assert.equal(allowWorkspaceProjectRead(actor,['QA1'],null),false);
+assert.equal(workspaceReadScope(raw,epoch+2*3600_000),null);
+assert.equal(workspaceReadScope(raw,epoch-23*3600_000),null);
+assert.equal(workspaceReadScope('demo-md|QA1|2026-02-30T10:00:00Z',Date.parse('2026-03-02T08:00:00Z')),null);
+console.log('PASS exact authenticated MD, exactly one project, expiry, and fail-closed configuration');
