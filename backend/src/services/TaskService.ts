@@ -2230,8 +2230,27 @@ export class TaskService {
       // no progress; >3-day locked edits have their progress restored below — both skip.
       // (This is a read; it must stay above the "ALL WRITES" section per Firestore rules.)
       const submittedProgress = Number(reportData?.progress);
-      const isLockedRetroEdit = isUpdate && reportDate < threeDaysAgo;
-      if (!isSupportReport && !isLockedRetroEdit && Number.isFinite(submittedProgress)) {
+      // AM is the admin who logs work on behalf of staff, often after the fact, and an
+      // explicitly unlocked date is open to every role. Both may therefore edit a past
+      // report's progress, so the restore below must not fire for them -- and because it
+      // does not fire, the monotonic guard right under this line DOES run for them, which
+      // is what keeps an edited middle report between its neighbours.
+      const isLockedRetroEdit =
+        isUpdate && reportDate < threeDaysAgo && !canBackdateWithoutUnlock && !isUnlocked;
+      // A labor-only edit resubmits the stored progress untouched. Now that a retro edit
+      // can reach the guard below, an unchanged value must not be re-validated: two
+      // neighbouring historical reports may legitimately sit at the same percentage, and
+      // re-checking one would reject an edit that does not touch progress at all.
+      const progressUnchanged =
+        isUpdate &&
+        Number.isFinite(submittedProgress) &&
+        submittedProgress === Number(dailyReportDoc.data()?.progress);
+      if (
+        !isSupportReport &&
+        !isLockedRetroEdit &&
+        !progressUnchanged &&
+        Number.isFinite(submittedProgress)
+      ) {
         // Nearest prior report = the largest document id (date) before dateStr. Avoid an
         // orderBy(documentId,'desc') query inside the transaction — descending __name__
         // ordering can require a non-auto index and 500s. A task has few daily reports, so
@@ -2247,9 +2266,16 @@ export class TaskService {
             prevProgress = d.data().progress || 0;
           }
         });
-        const nextProgress = newerReportsSnapshot.empty
+        // Only a report that actually carries progress is a ceiling. The daily-report UI
+        // skips zero/absent ones the same way; without this a next report sitting at 0%
+        // would demand submittedProgress < 0 and reject every edit before it.
+        const rawNextProgress = newerReportsSnapshot.empty
           ? null
-          : (newerReportsSnapshot.docs[0].data().progress ?? null);
+          : Number(newerReportsSnapshot.docs[0].data().progress);
+        const nextProgress =
+          rawNextProgress !== null && Number.isFinite(rawNextProgress) && rawNextProgress > 0
+            ? rawNextProgress
+            : null;
 
         // For a NEW latest report the floor also includes the task's real current progress
         // (covers the first report of a revision where dailyProgress was carried over).
@@ -2279,7 +2305,9 @@ export class TaskService {
 
       // [RESTRICTION] หากเป็นการแก้ไขงานเก่าเกิน 3 วัน ให้แก้ได้เฉพาะแรงงาน (Labor/Leave) เท่านั้น
       let finalReportData = { ...reportData };
-      if (isUpdate && reportDate < threeDaysAgo) {
+      // Single source with the guard above: the two conditions drifting apart is exactly
+      // how an AM edit came to be accepted (201) while its progress was thrown away.
+      if (isLockedRetroEdit) {
         const existingData = dailyReportDoc.data() || {};
         // บังคับคืนค่า Progress, Note และ Photos เดิม (ไม่อนุญาตให้แก้)
         finalReportData.progress = existingData.progress;
@@ -2320,7 +2348,10 @@ export class TaskService {
       if (isLatestDate) {
         if (!isSupportReport) {
           let newStatus = 'upcoming';
-          const progress = reportData.progress || 0;
+          // finalReportData, not reportData: when the restore above DID fire, the report
+          // doc keeps the old progress, so propagating the submitted value here would
+          // leave the task/subtask card showing a percentage no report backs.
+          const progress = finalReportData.progress || 0;
           if (progress > 0 && progress < 100) newStatus = 'in-progress';
           if (progress >= 100) newStatus = 'for-checking';
 
