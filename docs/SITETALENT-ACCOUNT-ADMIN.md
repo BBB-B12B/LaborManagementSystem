@@ -1,0 +1,10 @@
+# SiteTalent delegated account administration
+
+- Deploy with **no** `LMS_SITETALENT_ACCOUNT_ADMIN_UIDS` to preserve existing behavior.
+- The designated **existing** account must be active with native LMS role `MD`, have its exact canonical LMS UID in both `LMS_SITETALENT_OWNER_UIDS` and `LMS_SITETALENT_ACCOUNT_ADMIN_UIDS`, and have verified integrated LMS master project IDs listed in `LMS_SITETALENT_OWNER_PROJECT_IDS`. None of these settings assigns an LMS role. Remove the UID to revoke the delegation. Native GOD behavior and native project edit APIs remain unchanged.
+- `GET /api/auth/sitetalent/scope` returns `canManageSiteTalentAccounts`. Re-read on entry. A true value describes delegation under current config, not permission to grant arbitrary projects, roles, aliases or user IDs.
+- `POST /api/auth/sitetalent/project-grants` takes an LMS bearer ID token and JSON `{"uid":"canonical-lms-doc-id","projectLocationIds":["P003"]}`; returns `{"success":true,"data":{"granted":true}}`. Only active, canonical AM/FM accounts and explicitly integrated active projects are accepted. Refuses inconsistent legacy records. The grant is add-only and idempotent, and the transaction writes one private audit event only when it changes a profile.
+- `POST /api/auth/sitetalent/invitations` keeps its existing verified out-of-band email workflow under `LMS_SITETALENT_REGISTRATION_ENABLED`. Delegated access supports only new AM/FM accounts, not linking emails or modifying roles. Do not post the returned one-time code in shared channels. Authorization, project activity and uniqueness are checked again on redemption. Audit records omit email, invitation code, and credentials.
+- Verify the native LMS pages and SiteTalent independently before opening for users, retaining legacy SiteTalent access until existing accounts and projects are reconciled.
+
+For a controlled transition, `LMS_SITETALENT_PARALLEL_PROJECT_READ_ENABLED=true` enables the scoped SiteTalent catalog read route without changing native LMS project write validation. It does not bypass the account, role or project checks on that route.

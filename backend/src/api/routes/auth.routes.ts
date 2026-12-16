@@ -11,7 +11,7 @@ import { loginEmailEnabled } from '../../services/auth/LoginEmail';
 import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
-import { issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
+import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
 import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
 import { activityService } from '../../services/activity/ActivityService';
 
@@ -43,6 +43,12 @@ router.post('/sitetalent/projects/query', async (req, res) => {
 router.post('/sitetalent/enroll', joinLimiter, async (req,res) => {
   res.set('Cache-Control','private, no-store');
   try { return res.status(201).json({success:true,data:await redeemSiteTalentInvitation(req.body ?? {})}); }
+  catch(e) { return siteTalentError(res,e); }
+});
+const projectGrantLimiter = rateLimit({windowMs: 60_000, limit: 12, standardHeaders: true, legacyHeaders: false});
+router.post('/sitetalent/project-grants', projectGrantLimiter, async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { return res.json({success:true,data:await grantSiteTalentProjects(bearer(req),req.body ?? {})}); }
   catch(e) { return siteTalentError(res,e); }
 });
 router.post('/sitetalent/invitations', joinLimiter, async (req,res) => {

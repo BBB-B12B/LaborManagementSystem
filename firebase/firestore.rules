@@ -51,6 +51,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /lmsPrivateSiteTalentAccountAudit/{eventId} {
+      allow read, write: if false;
+    }
+
     // Roles collection
     match /roles/{roleId} {
       allow read: if isAuthenticated();
