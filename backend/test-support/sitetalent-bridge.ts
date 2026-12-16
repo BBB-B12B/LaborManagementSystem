@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
+import { readFileSync,writeFileSync } from 'node:fs';
 import bcrypt from 'bcrypt';
 import express from 'express';
 
@@ -33,6 +34,17 @@ async function main() {
   const {default:admin,db}=await import('../src/config/firebase');
   const {default:router}=await import('../src/api/routes/auth.routes');
   const siteDir=resolve('../..','site');
+  const catalogTest=process.env.BRIDGE_PROJECT_CATALOG_TEST==='1';
+  const dbPath=resolve(siteDir,'lib/ops-db.ts');
+  const pristine=catalogTest?readFileSync(dbPath,'utf8'):undefined;
+  if(pristine){
+    const marker="let records: Buckets = new Map();";
+    assert.equal(pristine.split(marker).length,2,'expected unmodified in-memory initializer');
+    writeFileSync(dbPath,pristine.replace(marker,`let records: Buckets = new Map([["projects",new Map([
+      ["qa-a",{id:"qa-a",name:"Local Alpha",legacySiteName:"Historical Alpha",active:true}],
+      ["qa-b",{id:"qa-b",name:"Local Beta",active:true}]
+    ])]]);`));
+  }
   const backend=express().use(express.json()).use('/api/auth',router).listen(46094,'127.0.0.1');
   await once(backend,'listening');
   const app=spawn(process.execPath,[resolve(siteDir,'node_modules/next/dist/bin/next'),'dev','--hostname','127.0.0.1','--port','46095'],{
@@ -42,6 +54,8 @@ async function main() {
       SITETALENT_ASSESSMENT_CODE_ONLY:'true',SITETALENT_COMPANY_NATIVE_LMS:'true',SITETALENT_LMS_ORIGIN:lms,
       SITETALENT_LMS_AUTH_EMULATOR_ORIGIN:'http://'+authHost,SITETALENT_LMS_FIREBASE_WEB_KEY:'synthetic-key',
       SITETALENT_LMS_GOD_UIDS:'BRIDGE-GOD',
+      SITETALENT_LMS_OWNER_UIDS:'BRIDGE-MD,WRONG-ROLE',
+      SITETALENT_LMS_PROJECT_CATALOG_ENABLED:catalogTest?'true':'false',
       SITETALENT_LMS_PROJECT_MAP:JSON.stringify([{lmsId:'LMS-A',siteTalentId:'qa-a'},{lmsId:'LMS-B',siteTalentId:'qa-b'}]),
     },
   });
@@ -56,15 +70,71 @@ async function main() {
       try {if((await fetch(site+'/login',{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}
       await delay(250);
     }
+    if(catalogTest){
+      for(const [id,name] of [['LMS-A','Authority Alpha'],['LMS-B','Authority Beta']])
+        await db.collection('Project').doc(id).set({code:id,projectCode:id,referenceCode:'REF-'+id,projectName:name,department:'PD01',status:'กำลังดำเนินการอยู่'});
+    }
+    const login=(b:Browser,id:string,pwd=pass)=>act(b,'login',{username:id,password:pwd,next:'/assess'});
     await seed('BRIDGE-GOD','GOD',[]);
     await seed('LEGACY-AM','AM',['LMS-A']);
     await seed('OTHER-GOD','GOD',[]);
+    await seed('BRIDGE-MD','MD',[]);
+    await seed('OTHER-MD','MD',[]);
+    await seed('WRONG-ROLE','FM',[]);
+    const loginPage=await (await fetch(site+'/login')).text();
+    assert.match(loginPage,/<input(?=[^>]*type="text")(?=[^>]*name="username")/);
+    if(catalogTest){
+      await db.collection('Project').doc('LMS-PRIVATE').set({code:'LMS-PRIVATE',projectCode:'PRIVATE',referenceCode:'REF-PRIVATE',projectName:'Unlinked LMS Project',department:'PD01',status:'กำลังดำเนินการอยู่'});
+      const delegated=clean();
+      const {stageLoginIdentifiers}=await import('../src/services/auth/LoginEmail');
+      await db.runTransaction(tx=>stageLoginIdentifiers(db,tx,'BRIDGE-MD',undefined,'bridge-md','md@example.invalid',true));
+      for(const identifier of ['bridge-md','md@example.invalid']){
+        const direct=await fetch(lms+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:identifier,password:pass})});
+        assert.equal(direct.status,200);
+        const result=(await direct.json()).data;
+        assert.equal(result.user.id,'BRIDGE-MD');
+        assert.equal(result.user.roleCode,'MD');
+        const exchange=await fetch('http://'+authHost+'/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=synthetic-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:result.token,returnSecureToken:true})});
+        assert.equal(exchange.status,200);
+        const authorization='Bearer '+(await exchange.json()).idToken;
+        const catalog=await fetch(lms+'/api/auth/sitetalent/projects/query',{method:'POST',headers:{'Content-Type':'application/json',Authorization:authorization},body:JSON.stringify({ids:['LMS-A','LMS-B','LMS-PRIVATE']})});
+        assert.equal(catalog.status,200);
+        assert.deepEqual((await catalog.json()).data.projects.map((project:{id:string})=>project.id).sort(),['LMS-A','LMS-B']);
+        const invitation=await fetch(lms+'/api/auth/sitetalent/invitations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:authorization},body:'{}'});
+        assert.equal(invitation.status,403);
+        assert.equal((await login(delegated,identifier)).headers.get('location'),site+'/assess');
+      }
+      const delegatedPage=await (await request(delegated,'/accounts')).text();
+      assert.match(delegatedPage,/Authority Alpha/);
+      assert.match(delegatedPage,/Authority Beta/);
+      assert.doesNotMatch(delegatedPage,/action="\/api\/identity\/lms-invite"/);
+      assert.match((await act(delegated,'lms-invite',{})).headers.get('location')??'',/\/accounts\?error=/);
+      assert.match((await login(clean(),'other-md')).headers.get('location')??'',/\/login\?error=/);
+      assert.match((await login(clean(),'wrong-role')).headers.get('location')??'',/\/login\?error=/);
+      await users.doc('BRIDGE-MD').update({isActive:false});
+      assert.equal((await request(delegated,'/accounts')).headers.get('location'),'/login');
+      console.log('PASS delegated MD: same account and MD role in LMS; SiteTalent-only administration; unlinked projects, invitations, unrelated and disabled accounts denied');
+    }
     const root=clean();
-    const login=(b:Browser,id:string,pwd=pass)=>act(b,'login',{username:id,password:pwd,next:'/assess'});
     const god=await login(root,'bridge-god');
     assert.equal(god.status,303);
     assert.equal(god.headers.get('location'),site+'/assess');
-    for(const id of ['qa-a','qa-b']) {
+    if(catalogTest){
+      const view=await (await request(root,'/accounts')).text();
+      assert.match(view,/Authority Alpha/);
+      assert.match(view,/project-management\/\?editor=create/);
+      assert.match(view,/editor=edit(?:&amp;|&)projectId=LMS-A/);
+      assert.doesNotMatch(view,/action="\/api\/identity\/project-save"/);
+      assert.match((await act(root,'project-save',{id:'qa-a',name:'No local overwrite',active:'yes'})).headers.get('location')??'',/\/accounts\?error=/);
+      await db.collection('Project').doc('LMS-A').update({projectName:'Renamed in LMS',projectCode:'BUS-RENAME',department:'PD02'});
+      const fresh=await (await request(root,'/accounts')).text();
+      assert.match(fresh,/Renamed in LMS/);assert.match(fresh,/BUS-RENAME/);assert.match(fresh,/PD02/);
+      assert.match(fresh,/editor=edit(?:&amp;|&)projectId=LMS-A/);
+      assert.doesNotMatch(fresh,/No local overwrite/);
+      assert.doesNotMatch(fresh,/Authority Alpha/);
+      assert.match(await (await request(root,'/operations')).text(),/Renamed in LMS/);
+      console.log('PASS catalog: LMS edit appears on both SiteTalent pages under the same stable ID; form only opens native editor');
+    }else for(const id of ['qa-a','qa-b']) {
       const saved=await act(root,'project-save',{id,name:id,active:'yes'});
       assert.equal(saved.headers.get('location'),site+'/accounts?notice='+encodeURIComponent('บันทึกโครงการแล้ว'));
     }
@@ -81,7 +151,7 @@ async function main() {
     assert.match(created.headers.get('location')??'',/\/login\?notice=/);
     const replay=await act(clean(),'register',form);
     assert.match(replay.headers.get('location')??'',/\/register\?error=/);
-    assert.equal((await users.count().get()).data().count,4);
+    assert.equal((await users.count().get()).data().count,7);
     const worker=(await users.doc('BRIDGE-FM').get()).data();
     assert.equal(worker?.username,username);
     assert.equal(worker?.roleId,'FM');
@@ -118,7 +188,13 @@ async function main() {
     assert.ok(linkCode);
     assert.match((await act(clean(),'register',{username:'legacy-am',email:linkEmail,code:linkCode,password:pass,confirmPassword:pass})).headers.get('location')??'',/\/login\?notice=/);
     assert.equal((await login(clean(),linkEmail)).headers.get('location'),site+'/assess');
-    assert.equal((await users.count().get()).data().count,4);
+    assert.equal((await users.count().get()).data().count,7);
+    if(catalogTest){
+      await db.collection('Project').doc('LMS-B').update({status:'ระงับชั่วคราว'});
+      assert.doesNotMatch(await (await request(root,'/operations')).text(),/Authority Beta/);
+      await db.collection('Project').doc('LMS-B').update({status:'กำลังดำเนินการอยู่'});
+      assert.match(await (await request(root,'/operations')).text(),/Authority Beta/);
+    }
     await users.doc('LEGACY-AM').update({projectLocationIds:['LMS-B']});
     const denied=await request(member,'/api/assessment/queue?projectId=qa-a&type=SKILLS');
     assert.equal(denied.status,403);
@@ -135,6 +211,7 @@ async function main() {
     console.log('PASS 4: LMS cutover rejects old credential entry points; logout revokes the SiteTalent session');
   } finally {
     app.kill('SIGTERM');backend.close();await admin.app().delete();
+    if(pristine)writeFileSync(dbPath,pristine);
   }
 }
 void main().catch(e=>{console.error(e instanceof Error?e.stack:'integration failed');process.exitCode=1;});

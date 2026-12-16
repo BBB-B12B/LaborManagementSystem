@@ -6,6 +6,9 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import {
+  parseProjectEditorLink, PROJECT_MANAGEMENT_PATH,
+} from '@/page-components/project-management/editorLink';
+import {
   Box,
   Container,
   Typography,
@@ -40,7 +43,8 @@ export default function LoginPage() {
         password: data.password,
       });
       login(response.user, response.token);
-      router.push('/');
+      const projectEditor = parseProjectEditorLink(router.query);
+      router.push(projectEditor ? { pathname: PROJECT_MANAGEMENT_PATH, query: projectEditor } : '/');
     } catch (err: any) {
       const errorMessage = err.response?.status === 401 ? 'ชื่อผู้ใช้ อีเมล หรือรหัสผ่านไม่ถูกต้อง' : t('auth.loginError');
       setError(errorMessage);

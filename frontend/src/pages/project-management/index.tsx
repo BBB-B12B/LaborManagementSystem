@@ -3,7 +3,10 @@
  * หน้ารายการโครงการ
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
+import { useAuthStore } from '@/store/authStore';
+import { parseProjectEditorLink, PROJECT_EDITOR_ROLES } from '@/page-components/project-management/editorLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Container,
@@ -53,6 +56,12 @@ const getNextProjectCodeFromList = (items: Project[]): string => {
 
 export default function ProjectListPage() {
   const toast = useToast();
+  const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuthStore();
+  const role = user?.roleCode || user?.roleId || '';
+  const canManage = !authLoading && isAuthenticated && user?.isActive === true && PROJECT_EDITOR_ROLES.includes(role);
+  const editorLink = parseProjectEditorLink(router.query);
+  const consumedEditor = useRef(false);
   const queryClient = useQueryClient();
   const { confirmDelete: showDeleteConfirm, ConfirmDialog: DeleteConfirmDialog } =
     useDeleteConfirmDialog();
@@ -65,10 +74,13 @@ export default function ProjectListPage() {
     Partial<ProjectFormData> | undefined
   >(undefined);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editRevision, setEditRevision] = useState<string>();
   const [drawerLoading, setDrawerLoading] = useState(false);
 
-  const { data: projects = [], isLoading } = useQuery({
-    queryKey: ['projects', searchFilter],
+  const { data: projects = [], isLoading, isFetching, isSuccess, isError } = useQuery({
+    queryKey: ['projects', user?.id, searchFilter],
+    enabled: canManage,
+    staleTime: 0,
     queryFn: () => projectService.getAll({ search: searchFilter || undefined }),
   });
 
@@ -99,7 +111,7 @@ export default function ProjectListPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: ProjectFormData }) =>
-      projectService.update(id, data),
+      projectService.update(id, data, editRevision),
     onSuccess: () => {
       toast.success('อัปเดตโครงการสำเร็จ');
       queryClient.invalidateQueries({ queryKey: ['projects'] });
@@ -107,13 +119,14 @@ export default function ProjectListPage() {
       handleCloseDrawer();
     },
     onError: (error: any) => {
-      toast.error(error.message || 'เกิดข้อผิดพลาดในการอัปเดตโครงการ');
+      toast.error(getSpecificErrorMessage(error));
     },
   });
 
   const handleCloseDrawer = () => {
     setDrawerOpen(false);
     setEditingProjectId(null);
+    setEditRevision(undefined);
     setDrawerInitialValues(undefined);
     setDrawerLoading(false);
   };
@@ -134,6 +147,7 @@ export default function ProjectListPage() {
     try {
       const detail = await projectService.getById(project.id);
       setEditingProjectId(project.id);
+      setEditRevision(detail.revision);
       setDrawerInitialValues({
         code: detail.code,
         projectCode: detail.projectCode || '',
@@ -152,6 +166,21 @@ export default function ProjectListPage() {
       setDrawerLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!router.isReady || !canManage || !editorLink || consumedEditor.current) return;
+    if (editorLink.editor === 'edit' && (isFetching || (!isSuccess && !isError))) return;
+    consumedEditor.current = true;
+    // Consume the link so close/refresh does not reopen it. No submit path is invoked here.
+    void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
+    if (editorLink.editor === 'create') {
+      handleCreate();
+    } else {
+      const project = isSuccess && projects.find(item => item.id === editorLink.projectId);
+      if (project) void handleEdit(project);
+      else toast.error('ไม่พบโครงการ หรือคุณไม่มีสิทธิ์เข้าถึง');
+    }
+  }, [router, canManage, editorLink, projects, isFetching, isSuccess, isError, toast]);
 
   const handleDelete = async (id: string, projectName?: string) => {
     const displayName = projectName || id;
@@ -239,8 +268,10 @@ export default function ProjectListPage() {
     },
   ];
 
+  if (!router.isReady) return <LoadingSpinner fullPage message="กำลังโหลด..." size="large" />;
+
   return (
-    <ProtectedRoute requiredRoles={['GOD', 'FM', 'PM', 'AM']}>
+    <ProtectedRoute requiredRoles={PROJECT_EDITOR_ROLES} signInQuery={editorLink ?? undefined}>
       <Layout>
         <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
           {/* <BackButton href="/management" /> removed as per global header change */}

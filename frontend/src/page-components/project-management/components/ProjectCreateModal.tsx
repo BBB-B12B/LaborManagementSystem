@@ -83,6 +83,7 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
       reset({
         code: '',
         projectCode: '',
+        referenceCode: '',
         department: '',
         projectName: '',
         status: PROJECT_STATUS_OPTIONS[0],
@@ -332,12 +333,17 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
               />
             </Grid>
 
-            {/* Status (Hidden/Default Active) - If needed, can be added but visually less clutter if assumed active on create */}
-            <Grid item xs={12} md={6} sx={{ display: 'none' }}>
+            <Grid item xs={12} md={6}>
               <Controller
                 name="status"
                 control={control}
-                render={({ field }) => <TextField {...field} value={PROJECT_STATUS_OPTIONS[0]} />}
+                render={({ field }) => (
+                  <TextField {...field} select fullWidth required label="สถานะ"
+                    disabled={isSubmitting || isLoading} error={!!errors.status}
+                    helperText={errors.status?.message}>
+                    {PROJECT_STATUS_OPTIONS.map(status => <MenuItem key={status} value={status}>{status}</MenuItem>)}
+                  </TextField>
+                )}
               />
             </Grid>
           </Grid>

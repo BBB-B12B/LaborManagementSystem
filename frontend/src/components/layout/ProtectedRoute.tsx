@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 
 export interface ProtectedRouteProps {
   children: React.ReactNode;
+  signInQuery?: Record<string, string>; // Fixed, validated parameters for this route's sign-in flow.
   requiredRoles?: string[]; // Optional: restrict by role codes (AM, FM, SE, etc.)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   allowedCondition?: (user: any) => boolean; // Extra condition that bypasses requiredRoles check
@@ -27,7 +28,7 @@ export interface ProtectedRouteProps {
  * - Redirects to login if not authenticated
  * - Shows access denied if role requirement not met
  */
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRoles, allowedCondition }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRoles, allowedCondition, signInQuery }) => {
   const router = useRouter();
   const { t } = useTranslation();
   const { isAuthenticated, user, isLoading } = useAuthStore();
@@ -50,7 +51,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     if (!isAuthenticated) {
       if (!redirectingRef.current && router.pathname !== '/login') {
         redirectingRef.current = true;
-        router.replace('/login');
+        router.replace(signInQuery ? { pathname: '/login', query: signInQuery } : '/login');
       }
       return;
     }

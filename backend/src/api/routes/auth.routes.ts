@@ -12,6 +12,7 @@ import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
 import { issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
+import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
 import { activityService } from '../../services/activity/ActivityService';
 
 const router = Router();
@@ -33,6 +34,11 @@ router.get('/sitetalent/scope', async (req,res) => {
   res.set('Cache-Control','private, no-store');
   try { return res.json({success:true,data:await readSiteTalentScope(bearer(req))}); }
   catch(e) { return siteTalentError(res,e); }
+});
+router.post('/sitetalent/projects/query', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try { return res.json({ success: true, data: await querySiteTalentProjects(bearer(req), req.body) }); }
+  catch (error) { return siteTalentError(res, error); }
 });
 router.post('/sitetalent/enroll', joinLimiter, async (req,res) => {
   res.set('Cache-Control','private, no-store');

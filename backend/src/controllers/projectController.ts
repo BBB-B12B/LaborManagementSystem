@@ -22,6 +22,7 @@ import {
   getDepartments,
   getNextProjectCode,
 } from '../services/projectService';
+import { AppError } from '../api/middleware/errorHandler';
 import { AuthRequest } from '../api/middleware/auth';
 import { taskService } from '../services/TaskService';
 
@@ -233,8 +234,6 @@ export async function updateProjectHandler(req: Request, res: Response): Promise
 
     const userId = authUser.uid || authUser.id || authUser.employeeId || 'system';
 
-    console.log('[updateProjectHandler] req.body:', JSON.stringify(req.body));
-
     const data = {
       code: req.body.code ? String(req.body.code).trim().toUpperCase() : undefined,
       projectCode:
@@ -261,13 +260,16 @@ export async function updateProjectHandler(req: Request, res: Response): Promise
       }
     });
 
-    const project = await updateProject(id, data, userId);
+    const project = await updateProject(id, data, userId, { revision: req.body.revision });
 
     return res.status(200).json({
       success: true,
       data: project,
     });
   } catch (error) {
+    if (error instanceof AppError && error.statusCode === 409) {
+      return res.status(409).json({ success: false, error: error.message });
+    }
     console.error('Error updating project:', error);
     return res.status(400).json({
       success: false,

@@ -22,6 +22,8 @@ const denied = () => new AppError('LMS account unavailable for SiteTalent', 401)
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
+const siteTalentOwnerUids = () => (process.env.LMS_SITETALENT_OWNER_UIDS ?? '').split(',').map(x => x.trim());
+
 export async function readSiteTalentScope(idToken: string) {
   if (!TOKEN.test(idToken)) throw denied();
   const claims = await auth.verifyIdToken(idToken, true).catch(() => { throw denied(); });
@@ -31,12 +33,13 @@ export async function readSiteTalentScope(idToken: string) {
     .get();
   const raw = profile.data();
   if (!raw || raw.isActive !== true || raw.isDeleted === true ||
-      (raw.roleId !== 'GOD' && raw.roleId !== 'AM' && raw.roleId !== 'FM') ||
+      (raw.roleId !== 'GOD' && raw.roleId !== 'AM' && raw.roleId !== 'FM' &&
+       !(raw.roleId === 'MD' && siteTalentOwnerUids().includes(claims.uid))) ||
       !Array.isArray(raw.projectLocationIds) || raw.projectLocationIds.length > 100 ||
       !raw.projectLocationIds.every((id: unknown) => typeof id === 'string' && IDENTIFIER.test(id))) throw denied();
   return {
     uid: claims.uid, aud: claims.aud, iss: claims.iss, exp: claims.exp,
-    roleId: raw.roleId as 'GOD' | 'AM' | 'FM',
+    roleId: raw.roleId as 'GOD' | 'AM' | 'FM' | 'MD',
     projectLocationIds: raw.projectLocationIds as string[],
     username: typeof raw.username === 'string' ? raw.username.slice(0, 254) : '',
     name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : '',
