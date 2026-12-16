@@ -114,10 +114,32 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({ open, onClose,
 
   // --- Helper/Support Team Logic ---
   /** ตรวจสอบว่าเป็นทีม Support (คลังสินค้า P004 หรือ บริการลูกค้า P002) หรือไม่ โดยเช็คจากชื่อโครงการ */
-  const isHelperUser = projects.some(p => 
+  // Whether this form switches to "pick up someone else's help request" mode is decided
+  // by the UNIT NAME, not by the role. That swept in the AM posted to the warehouse: its
+  // unit is literally named คลังสินค้าและบริการ, so the AM was classified as support staff
+  // and lost the create form altogether. AM is the admin who creates work and assigns it,
+  // including to itself (see the self-assign block in fetchData and the FM/SE/AM filter
+  // further down), so it never picks up support work. Two other controls in this file
+  // already carve AM out the same way.
+  const isAdminCreator = user?.roleId === 'AM' || user?.roleCode === 'AM';
+  const isHelperUser = !isAdminCreator && projects.some(p => 
     user?.projectLocationIds?.includes(p.id) && 
     (p.projectName.includes('คลังสินค้าและบริการ') || p.projectName.includes('บริการลูกค้า'))
   );
+
+  /**
+   * Is this project one the user is actually posted to? projectLocationIds may hold either
+   * a project id or its legacy code — the default-selection effect below already has to
+   * match both — and one user can cover several units. Reading only entry [0] and
+   * comparing it raw made someone standing in their own unit look cross-project.
+   */
+  const isOwnProject = (projectId?: string | null): boolean => {
+    if (!projectId) return false;
+    const own = user?.projectLocationIds || [];
+    if (own.includes(projectId)) return true;
+    const matched = projects.find(p => p.id === projectId);
+    return !!matched && own.some(o => o === matched.id || o === (matched as any).code);
+  };
   /** รายการงานที่มีอยู่แล้วในโครงการ (สำหรับทีม Support เลือก) */
   const [existingTasks, setExistingTasks] = useState<any[]>([]);
   const [isFetchingTasks, setIsFetchingTasks] = useState(false);
@@ -362,7 +384,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({ open, onClose,
 
   const hasDuplicate = taskNameDuplicate || duplicateSubtaskIndexes.size > 0;
 
-  const isSupportPickup = !!(isHelperUser && selectedProjectId && selectedProjectId !== user?.projectLocationIds?.[0]);
+  const isSupportPickup = !!(isHelperUser && selectedProjectId && !isOwnProject(selectedProjectId));
 
   // Fetch Existing Subtasks for Support Team when projectId changes
   useEffect(() => {
@@ -581,8 +603,10 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({ open, onClose,
         
         // ตรวจสอบว่าเป็นการหยิบงานมาจาก Support Request หรือไม่
         const existingOption = existingTasks.find(t => t.taskId === supportOriginalTaskId && t.subtaskId === supportOriginalSubtaskId);
-        const isPickingUpSupport = isHelperUser && 
-                                 selectedProjectId !== user?.projectLocationIds?.[0] && 
+        // Same test as isSupportPickup above, so the form the user filled in and the call
+        // this makes can never disagree about which mode they were in.
+        const isPickingUpSupport = isHelperUser &&
+                                 !isOwnProject(selectedProjectId) &&
                                  existingOption;
 
         if (isPickingUpSupport && existingOption) {
