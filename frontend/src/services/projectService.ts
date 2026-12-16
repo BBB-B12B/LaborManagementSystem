@@ -20,6 +20,7 @@ export interface Project {
   code: string;
   projectCode: string;
   referenceCode: string;
+  revision?: string;
   projectName: string;
   department: string;
   projectManager?: string | null;
@@ -125,8 +126,8 @@ class ProjectService {
   /**
    * Update an existing project
    */
-  async update(id: string, data: Partial<ProjectFormData>): Promise<Project> {
-    const project = await api.put<Project>(`/projects/${id}`, data);
+  async update(id: string, data: Partial<ProjectFormData>, revision?: string): Promise<Project> {
+    const project = await api.put<Project>(`/projects/${id}`, { ...data, revision });
     return this.normalize(project);
   }
 

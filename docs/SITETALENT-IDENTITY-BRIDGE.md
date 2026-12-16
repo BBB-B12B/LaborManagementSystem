@@ -16,3 +16,14 @@ This branch adds the LMS side of the SiteTalent identity bridge. The SiteTalent 
 ## E2E
 
 From a clean parent directory with sibling folders `lms` and `site`, both patches applied and dependencies installed, run `cd lms && bash tests/run-sitetalent-identity-bridge.sh`. If the SiteTalent synthetic fixture is absent, first run `cd site && SITETALENT_OPS_TEST_MODE=memory python3 tests/make-synthetic-assessment.py`. Requires local Firebase CLI and Java, no credential files. It starts two localhost applications and emulators, creating only synthetic fixtures. See Firebase's [REST exchange](https://firebase.google.com/docs/reference/rest/auth#section-sign-in-with-custom-token) and [ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) for the distinction.
+
+### Delegated SiteTalent administrator (optional)
+An existing active LMS MD account may administer SiteTalent without becoming an LMS GOD.
+Set the exact independently verified canonical UID in `LMS_SITETALENT_OWNER_UIDS` on LMS and
+`SITETALENT_LMS_OWNER_UIDS` on SiteTalent. Neither environment permits a username/email fallback.
+For the optional project catalog, set `LMS_SITETALENT_OWNER_PROJECT_IDS` to only the approved LMS
+document IDs also present in the SiteTalent mapping. No unrelated LMS project metadata is returned.
+This is not authority to invite LMS users, edit LMS projects without native LMS permission, or
+alter a role. Keep normal LMS GOD and fallback configuration separate; only an approved GOD
+can issue the existing verified email-link invitation. Removing either grant or disabling/changing
+the LMS profile takes effect the next time SiteTalent checks the active session.

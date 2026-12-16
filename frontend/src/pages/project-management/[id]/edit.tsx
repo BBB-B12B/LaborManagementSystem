@@ -11,6 +11,7 @@ import { Layout, ProtectedRoute } from '@/components/layout';
 import { LoadingSpinner } from '@/components/common';
 import { ProjectForm } from '@/page-components/project-management/components/ProjectForm';
 import { projectService } from '@/services/projectService';
+import { getSpecificErrorMessage } from '@/utils/errorHandler';
 import { type ProjectFormData } from '@/validation/projectSchema';
 
 export default function ProjectEditPage() {
@@ -26,10 +27,12 @@ export default function ProjectEditPage() {
     queryKey: ['project', id],
     queryFn: () => projectService.getById(id as string),
     enabled: !!id,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: ProjectFormData) => projectService.update(id as string, data),
+    mutationFn: (data: ProjectFormData) => projectService.update(id as string, data, project?.revision),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] });
       queryClient.invalidateQueries({ queryKey: ['project', id] });
@@ -72,6 +75,7 @@ export default function ProjectEditPage() {
       <Layout>
         <Container maxWidth="lg" sx={{ py: 4 }}>
           <Paper elevation={2} sx={{ p: 4 }}>
+            {updateMutation.error && <Alert severity="error">{getSpecificErrorMessage(updateMutation.error)}</Alert>}
             <ProjectForm
               mode="edit"
               defaultValues={project as Partial<ProjectFormData>}

@@ -10,7 +10,8 @@
  */
 
 import { db } from '../config/firebase';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentSnapshot } from 'firebase-admin/firestore';
+import { AppError } from '../api/middleware/errorHandler';
 
 export interface ProjectData {
   code?: string;
@@ -33,6 +34,42 @@ const STATUS_THAI_MAP: Record<string, string> = {
   completed: 'ปิดโครงการ',
 };
 
+export const siteTalentProjectsEnabled = () => process.env.LMS_SITETALENT_PROJECTS_ENABLED === 'true';
+
+const PROJECT_DEPARTMENTS = new Set(['PD01', 'PD02', 'PD03', 'PD04', 'PD05', 'HO', 'WH']);
+const PROJECT_STATUSES = new Set(Object.values(STATUS_THAI_MAP));
+const PROJECT_ID = /^(?!__.*__$)[A-Za-z0-9_-]{1,128}$/;
+const PROJECT_REVISION = /^\d{1,12}:\d{1,9}$/;
+export const validSiteTalentProjectId = (id: unknown): id is string =>
+  typeof id === 'string' && PROJECT_ID.test(id);
+
+const projectRevision = (doc: DocumentSnapshot) =>
+  doc.updateTime ? `${doc.updateTime.seconds}:${doc.updateTime.nanoseconds}` : undefined;
+
+const fullProject = (doc: DocumentSnapshot) => ({
+  ...doc.data(), id: doc.id, revision: projectRevision(doc),
+});
+
+function bridgeProject(doc: DocumentSnapshot) {
+  const raw = doc.data() ?? {};
+  const field = (key: string) => typeof raw[key] === 'string' ? raw[key] : '';
+  return {
+    id: doc.id,
+    projectName: field('projectName'),
+    projectCode: field('projectCode'),
+    referenceCode: field('referenceCode'),
+    department: field('department'),
+    status: field('status'),
+    revision: projectRevision(doc)!,
+  };
+}
+
+export async function readSiteTalentProjectRows(ids: string[]) {
+  if (!ids.length) return [];
+  const docs = await db.getAll(...ids.map(id => getProjectCollection().doc(id)));
+  return docs.filter(doc => doc.exists).map(bridgeProject);
+}
+
 const normalizeStatusValue = (status?: string): string => {
   if (!status) {
     return STATUS_THAI_MAP.active;
@@ -44,6 +81,22 @@ const normalizeStatusValue = (status?: string): string => {
   }
   return trimmed;
 };
+
+function validateCanonicalMetadata(data: Partial<ProjectData>) {
+  if (!siteTalentProjectsEnabled()) return;
+  const strings = [['projectName', 3, 200], ['projectCode', 1, 50], ['referenceCode', 1, 50]] as const;
+  for (const [key, min, max] of strings) {
+    const value = data[key]?.trim();
+    if (value !== undefined &&
+        (value.length < min || value.length > max || /[\u0000-\u001f\u007f]/.test(value))) {
+      throw new AppError('รูปแบบข้อมูลโครงการไม่ถูกต้อง', 400);
+    }
+  }
+  if (data.department !== undefined && !PROJECT_DEPARTMENTS.has(data.department.trim()) ||
+      data.status !== undefined && !PROJECT_STATUSES.has(normalizeStatusValue(data.status))) {
+    throw new AppError('สังกัดหรือสถานะโครงการไม่ถูกต้อง', 400);
+  }
+}
 
 const getProjectCollection = () => db.collection(PROJECT_COLLECTION);
 const formatProjectCode = (num: number) =>
@@ -73,7 +126,7 @@ const getCacheKey = (prefix: string, payload?: unknown): string =>
   `${prefix}:${JSON.stringify(payload ?? {})}`;
 
 const getCachedValue = <T>(key: string): T | null => {
-  if (!isCacheEnabled) return null;
+  if (!isCacheEnabled || siteTalentProjectsEnabled()) return null;
   const entry = projectCache.get(key);
   if (!entry) return null;
   if (Date.now() > entry.expires) {
@@ -84,7 +137,7 @@ const getCachedValue = <T>(key: string): T | null => {
 };
 
 const setCachedValue = <T>(key: string, value: T): void => {
-  if (!isCacheEnabled) return;
+  if (!isCacheEnabled || siteTalentProjectsEnabled()) return;
   projectCache.set(key, { data: value, expires: Date.now() + PROJECT_CACHE_TTL_MS });
 };
 
@@ -109,10 +162,10 @@ const isCodeTaken = async (code: string): Promise<boolean> => {
  * `code` — the auto-generated P00X doc id — and `projectCode`, which already
  * holds the project's abbreviation). It must be unique across projects.
  */
-const isReferenceCodeTaken = async (referenceCode: string, excludeId?: string): Promise<boolean> => {
-  const existing = await getProjectCollection().where('referenceCode', '==', referenceCode).get();
-  return existing.docs.some((doc) => doc.id !== excludeId);
-};
+const referenceCodeQuery = (referenceCode: string) =>
+  getProjectCollection().where('referenceCode', '==', referenceCode).select().limit(2);
+const duplicateReference = (code: string) =>
+  new AppError(`รหัสอ้างอิงโครงการ ${code} ถูกใช้งานแล้ว กรุณาเลือกรหัสอื่น`, 409);
 
 const resolveProjectCode = async (preferred?: string): Promise<string> => {
   let candidate = preferred?.trim()?.toUpperCase();
@@ -131,6 +184,7 @@ const resolveProjectCode = async (preferred?: string): Promise<string> => {
  * Create a new project
  */
 export async function createProject(data: ProjectData, createdBy: string): Promise<any> {
+  validateCanonicalMetadata(data);
   const codeUpper = await resolveProjectCode(data.code);
   const projectCodeValue = data.projectCode ? data.projectCode.trim() : '';
   const projectNameValue = data.projectName ? data.projectName.trim() : '';
@@ -142,10 +196,6 @@ export async function createProject(data: ProjectData, createdBy: string): Promi
 
   if (!referenceCodeValue) {
     throw new Error('กรุณาระบุรหัสอ้างอิงโครงการ');
-  }
-
-  if (await isReferenceCodeTaken(referenceCodeValue)) {
-    throw new Error(`รหัสอ้างอิงโครงการ ${referenceCodeValue} ถูกใช้งานแล้ว กรุณาเลือกรหัสอื่น`);
   }
 
   if (!projectNameValue) {
@@ -175,11 +225,16 @@ export async function createProject(data: ProjectData, createdBy: string): Promi
     updatedAt: FieldValue.serverTimestamp(),
   };
 
-  await projectRef.set(projectData);
+  await db.runTransaction(async tx => {
+    if (!(await tx.get(referenceCodeQuery(referenceCodeValue))).empty) {
+      throw duplicateReference(referenceCodeValue);
+    }
+    tx.create(projectRef, projectData);
+  });
   clearProjectCache();
-  setCachedValue(detailCacheKey(projectRef.id), { id: projectRef.id, ...projectData });
-
-  return { id: projectRef.id, ...projectData };
+  const result = fullProject(await projectRef.get());
+  setCachedValue(detailCacheKey(projectRef.id), result);
+  return result;
 }
 
 /**
@@ -188,13 +243,15 @@ export async function createProject(data: ProjectData, createdBy: string): Promi
 export async function updateProject(
   id: string,
   data: Partial<ProjectData>,
-  updatedBy: string
+  updatedBy: string,
+  options: { revision?: unknown } = {},
 ): Promise<any> {
+  validateCanonicalMetadata(data);
   const projectRef = getProjectCollection().doc(id);
-  const projectDoc = await projectRef.get();
-
-  if (!projectDoc.exists) {
-    throw new Error('ไม่พบโครงการ');
+  const compareRevision = siteTalentProjectsEnabled() || options.revision !== undefined;
+  if (compareRevision &&
+      (typeof options.revision !== 'string' || !PROJECT_REVISION.test(options.revision))) {
+    throw new AppError('กรุณาเปิดข้อมูลโครงการใหม่ก่อนบันทึก', 409);
   }
 
   // Prevent changing primary project code (doc id)
@@ -216,9 +273,6 @@ export async function updateProject(
     const trimmed = typeof data.referenceCode === 'string' ? data.referenceCode.trim() : '';
     if (!trimmed) {
       throw new Error('กรุณาระบุรหัสอ้างอิงโครงการ');
-    }
-    if (await isReferenceCodeTaken(trimmed, id)) {
-      throw new Error(`รหัสอ้างอิงโครงการ ${trimmed} ถูกใช้งานแล้ว กรุณาเลือกรหัสอื่น`);
     }
     referenceCodeValue = trimmed;
   }
@@ -261,11 +315,23 @@ export async function updateProject(
     }
   });
 
-  await projectRef.update(updateData);
+  await db.runTransaction(async tx => {
+    const current = await tx.get(projectRef);
+    if (!current.exists) throw new AppError('ไม่พบโครงการ', 404);
+    if (compareRevision && options.revision !== projectRevision(current)) {
+      throw new AppError('ข้อมูลโครงการเปลี่ยนแล้ว กรุณาปิดและเปิดแบบฟอร์มใหม่ก่อนบันทึก', 409);
+    }
+    if (referenceCodeValue) {
+      const existing = await tx.get(referenceCodeQuery(referenceCodeValue));
+      if (existing.docs.some(doc => doc.id !== id)) throw duplicateReference(referenceCodeValue);
+    }
+    tx.update(projectRef, updateData);
+  });
 
-  const updatedDoc = await projectRef.get();
-  const updatedData = { id: updatedDoc.id, ...updatedDoc.data() };
   clearProjectCache();
+  const updatedDoc = await projectRef.get();
+  if (!updatedDoc.exists) throw new AppError('ไม่พบโครงการ', 404);
+  const updatedData = fullProject(updatedDoc);
   setCachedValue(detailCacheKey(updatedDoc.id), updatedData);
   return updatedData;
 }
@@ -302,7 +368,7 @@ export async function getProjectById(id: string): Promise<any> {
     throw new Error('ไม่พบโครงการ');
   }
 
-  const project = { id: projectDoc.id, ...projectDoc.data() };
+  const project = fullProject(projectDoc);
   setCachedValue(detailCacheKey(id), project);
   return project;
 }
@@ -334,7 +400,7 @@ export async function getAllProjects(filters?: {
   }
 
   const snapshot = await query.get();
-  let projects = snapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
+  let projects = snapshot.docs.map(fullProject);
 
   if (filters?.isActive !== undefined) {
     const activeStatus = normalizeStatusValue('active');
