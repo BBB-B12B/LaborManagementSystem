@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
+import type { Transaction } from 'firebase-admin/firestore';
 import { auth, db } from '../../config/firebase';
 import { userConverter, type User } from '../../models/User';
 import { AppError } from '../../api/middleware/errorHandler';
 import { normalizeLoginEmail, normalizeUsername, stageLoginIdentifiers } from './LoginEmail';
 import { userService } from './UserService';
+import { accountAdminProjectIds, accountAdminScope, activeProject, mergeAccountAdminGrants, validAccountAdminId } from './SiteTalentAccountAdminPolicy';
 
 const PROJECT = 'labor-management-system-33b06';
 const ISSUER = `https://securetoken.google.com/${PROJECT}`;
@@ -13,6 +15,7 @@ const TOKEN = /^[A-Za-z0-9._-]{24,8192}$/;
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 const NEW_USERNAME = /^[a-z0-9._-]{3,20}$/;
 const EMPLOYEE = /^[A-Z0-9-]{3,20}$/;
+const ACCOUNT_AUDIT = 'lmsPrivateSiteTalentAccountAudit';
 const HOURS = 24 * 60 * 60 * 1000;
 export const siteTalentRegistrationEnabled = () => process.env.LMS_SITETALENT_REGISTRATION_ENABLED === 'true';
 
@@ -41,13 +44,47 @@ export async function readSiteTalentScope(idToken: string) {
     uid: claims.uid, aud: claims.aud, iss: claims.iss, exp: claims.exp,
     roleId: raw.roleId as 'GOD' | 'AM' | 'FM' | 'MD',
     projectLocationIds: raw.projectLocationIds as string[],
+    canManageSiteTalentAccounts: accountAdminScope(claims.uid, raw, process.env).size > 0,
     username: typeof raw.username === 'string' ? raw.username.slice(0, 254) : '',
     name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : '',
   };
 }
 
+const forbidden = () => new AppError('SiteTalent system administrator required', 403);
+
+async function assertManagedProjects(tx: Transaction, uid: string, ids: string[]) {
+  const admin = await tx.get(db.collection('users').doc(uid));
+  const configured = accountAdminScope(uid, admin.data(), process.env);
+  if (!ids.length || !ids.every(id => configured.has(id))) throw forbidden();
+  const projects = await Promise.all(ids.map(id => tx.get(db.collection('Project').doc(id))));
+  if (!projects.every(snapshot => activeProject(snapshot.data()))) throw forbidden();
+}
+
+export async function grantSiteTalentProjects(idToken: string, input: Record<string, unknown>) {
+  const actor = await readSiteTalentScope(idToken);
+  if (!actor.canManageSiteTalentAccounts) throw forbidden();
+  const { uid, projectLocationIds } = input;
+  const ids = accountAdminProjectIds(projectLocationIds);
+  if (Object.keys(input).length !== 2 || !validAccountAdminId(uid) || uid === actor.uid || !ids)
+    throw new AppError('Invalid project grant', 400);
+
+  const target = db.collection('users').doc(uid);
+  const audit = db.collection(ACCOUNT_AUDIT).doc();
+  await db.runTransaction(async tx => {
+    await assertManagedProjects(tx, actor.uid, ids);
+    const snapshot = await tx.get(target);
+    const grant = mergeAccountAdminGrants(snapshot.data(), ids);
+    if (!grant) throw new AppError('LMS account is not eligible for this grant', 409);
+    if (!grant.added.length) return;
+    const now = new Date();
+    tx.update(target, { projectLocationIds: grant.next, updatedBy: actor.uid, updatedAt: now });
+    tx.create(audit, { action: 'grant-projects', actorUid: actor.uid, targetUid: uid, projectLocationIds: grant.added, createdAt: now });
+  });
+  return { granted: true };
+}
+
 type Invite = {
-  email: string; issuedBy: string; issuedAt: number; expiresAt: number; consumedAt?: number;
+  email: string; issuedBy: string; issuedAt: number; expiresAt: number; consumedAt?: number; delegated?: true;
 } & ({
   mode: 'create'; employeeId: string; department: string; roleId: 'AM' | 'FM'; projectLocationIds: string[];
 } | { mode: 'link'; uid: string });
@@ -57,7 +94,9 @@ export async function issueSiteTalentInvitation(idToken: string, input: Record<s
   if (!siteTalentRegistrationEnabled()) throw unavailable();
   const actor = await readSiteTalentScope(idToken);
   const owners = (process.env.LMS_SITETALENT_GOD_UIDS ?? '').split(',').map(x => x.trim());
-  if (actor.roleId !== 'GOD' || !owners.includes(actor.uid)) throw new AppError('Authorized LMS owner required', 403);
+  const god = actor.roleId === 'GOD' && owners.includes(actor.uid);
+  const delegated = !god && actor.canManageSiteTalentAccounts && input.mode === 'create';
+  if (!god && !delegated) throw forbidden();
   const email = normalizeLoginEmail(input.email);
   if (!email || input.emailVerifiedOutOfBand !== true) throw cannotRegister();
   const now = Date.now();
@@ -80,7 +119,23 @@ export async function issueSiteTalentInvitation(idToken: string, input: Record<s
     invitation = { ...common, mode:'create', employeeId, department, roleId, projectLocationIds:[...new Set(ids)] };
   }
   const code = randomBytes(32).toString('base64url');
-  await db.collection(INVITES).doc(digest(code)).create(invitation);
+  const inviteRef = db.collection(INVITES).doc(digest(code));
+  if (delegated && invitation.mode === 'create') {
+    const createInvite = invitation;
+    await db.runTransaction(async tx => {
+      await assertManagedProjects(tx, actor.uid, createInvite.projectLocationIds);
+      const users = db.collection('users');
+      const [profile, duplicates] = await Promise.all([
+        tx.get(users.doc(createInvite.employeeId)),
+        Promise.all(['employeeId','Employeeid'].map(field =>
+          tx.get(users.where(field, '==', createInvite.employeeId).select().limit(1)))),
+      ]);
+      if (profile.exists || duplicates.some(result => !result.empty)) throw cannotRegister();
+      tx.create(inviteRef, { ...createInvite, delegated: true });
+    });
+  } else {
+    await inviteRef.create(invitation);
+  }
   return { code, expiresAt:invitation.expiresAt };
 }
 
@@ -128,6 +183,10 @@ export async function redeemSiteTalentInvitation(input: Record<string, unknown>)
       const already = await Promise.all(['employeeId','Employeeid'].map(field =>
         tx.get(users.where(field, '==', uid).select().limit(1))));
       if (uid !== invite.employeeId || profile.exists || already.some(s => !s.empty)) throw cannotRegister();
+      if (invite.delegated) await assertManagedProjects(tx, invite.issuedBy, invite.projectLocationIds).catch((error: unknown) => {
+        if (error instanceof AppError && error.statusCode === 403) throw cannotRegister();
+        throw error;
+      });
     }
     await stageLoginIdentifiers(db, tx, uid, observed.mode === 'link' ? username : undefined, username, email, true);
     const now = new Date();
@@ -136,6 +195,12 @@ export async function redeemSiteTalentInvitation(input: Record<string, unknown>)
       department:invite.department as User['department'], projectLocationIds:invite.projectLocationIds,
       isActive:true, startDate:now, createdAt:now, updatedAt:now, createdBy:invite.issuedBy, updatedBy:invite.issuedBy,
     }));
+    if (invite.delegated && invite.mode === 'create') {
+      tx.create(db.collection(ACCOUNT_AUDIT).doc(), {
+        action: 'create-user', actorUid: invite.issuedBy, targetUid: uid,
+        projectLocationIds: invite.projectLocationIds, createdAt: now,
+      });
+    }
     tx.update(ref,{ consumedAt:now.getTime() });
   });
   return { registered:true };

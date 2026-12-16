@@ -6,7 +6,8 @@ import { allowWorkspaceProjectRead, workspaceReadScope } from './SiteTalentWorks
 import { readSiteTalentScope } from './SiteTalentIdentity';
 
 export async function querySiteTalentProjects(idToken: string, body: unknown) {
-  const fullCatalog = siteTalentProjectsEnabled();
+  // Parallel read access does not opt native LMS editors into catalog write validation.
+  const fullCatalog = siteTalentProjectsEnabled() || process.env.LMS_SITETALENT_PARALLEL_PROJECT_READ_ENABLED === 'true';
   const preview = fullCatalog ? null : workspaceReadScope();
   if (!fullCatalog && !preview) throw new AppError('SiteTalent projects unavailable', 404);
   const actor = await readSiteTalentScope(idToken);
