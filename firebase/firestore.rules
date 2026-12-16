@@ -32,11 +32,10 @@ service cloud.firestore {
              projectId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.projectLocationIds;
     }
 
-    // Users collection
+    // Canonical profiles can contain credentials. Use the authenticated LMS API
+    // for public profile fields. Internal rule get()/exists() and Admin SDK are unchanged.
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      // Username/password, active state, roles and sites are controlled by the LMS backend.
-      allow create, update, delete: if false;
+      allow read, write: if false;
     }
 
     // Email binding and identifier ownership are server-managed only.

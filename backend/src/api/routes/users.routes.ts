@@ -9,7 +9,8 @@ import { Router, Request, Response } from 'express';
 import { body, query, validationResult } from 'express-validator';
 import multer from 'multer';
 import { userService } from '../../services/auth/UserService';
-import { CreateUserInput, User } from '../../models/User';
+import { CreateUserInput } from '../../models/User';
+import { safeUserResponse } from '../../services/auth/publicUserProfile';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../../utils/logger';
 import { authenticate, type AuthRequest } from '../middleware/auth';
@@ -19,8 +20,6 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
 });
-
-const safeUserResponse = ({ passwordHash: _hash, rawPassword: _raw, ...publicProfile }: User) => publicProfile;
 
 const normalizeKey = (value: string): string => value.trim().toLowerCase();
 
