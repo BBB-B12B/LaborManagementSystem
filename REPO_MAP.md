@@ -19,54 +19,27 @@
 | `Implement.md` | Short pointer to Implement/ directory |
 
 ---
-| `A22I174860012_attlog โกดังกลาง.dat` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `PHASE0_COMPLETE.md` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `PHASE1.1_COMPLETE.md` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `PHASE1.2-1.3_COMPLETE.md` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `PHASE1.3_COMPLETE.md` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `ScanDataEditDialog.tsx` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
+| `docs/archive/PHASE0_COMPLETE.md` | Archived phase-completion record (historical reference) |
+| `docs/archive/PHASE1.1_COMPLETE.md` | Archived phase-completion record (historical reference) |
+| `docs/archive/PHASE1.2-1.3_COMPLETE.md` | Archived phase-completion record (historical reference) |
+| `docs/archive/PHASE1.3_COMPLETE.md` | Archived phase-completion record (historical reference) |
 | `Tast_Wage Calculation system - ข้อมูลพนักงานและสวัสดิการ.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `Tast_Wage Calculation system - ตารางลงงาน.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `add-bom.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `backend_logs.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `backend_logs_2.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `backend_logs_3.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `database-debug.log` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `dc-labor-data-template.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `diff.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `docker-compose.yml` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `docs_list.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `export-implement-plan-v2.md` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `firebase.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `firestore-debug.log` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `fix_imports.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `fix_mui_datefns.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `live_ramintra_data.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `package-lock.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `package.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `scratch_check_reports.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `scratch_check_reports.ts` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `scratch_check_workorders.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `scratch_dump_report.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `section7.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp_layout.tsx` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp_logs.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp_model.ts` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp_navbar.tsx` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `temp_skill.txt` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `template.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `test-upsert.ts` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `test.js` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `users.json` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `wageSchema_old.ts` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `wsl_update_x64.msi` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `ระบบบันทึกจำนวนเเรงงาน - Data Planning.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `ระบบบันทึกจำนวนเเรงงาน - Data Project.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `ระบบบันทึกจำนวนเเรงงาน - Data log.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `ระบบบันทึกจำนวนเเรงงาน - Summary Data log.csv` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
 | `VERSION` | _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_ |
-| `output.txt` | _(TODO: describe — auto-added 2026-06-16 by repo_map_check)_ |
 | `backend_build.log` | _(TODO: describe — auto-added 2026-06-17 by repo_map_check)_ |
 ## Directories
 
@@ -276,7 +249,6 @@ _Auto-generated structure snapshot — repo_map_check.py --sync (2026-07-08). Do
 | `knowledge/diagrams/` | 2 | 0 |
 | `knowledge/recipes/` | 2 | 0 |
 | `knowledge/research/` | 1 | 0 |
-| `scratch/` | 16 | 0 |
 | `scripts/` | 44 | 0 |
 | `sessions/` | 2 | 0 |
 | `specs/` | 0 | 1 |
@@ -449,8 +421,6 @@ _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_
 ### `keys/`
 _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_
 
-### `scratch/`
-_(TODO: describe — auto-added 2026-06-15 by repo_map_check)_
 
 ### `sessions/`
 _(TODO: describe — auto-added 2026-06-15 by repo_map_check)_

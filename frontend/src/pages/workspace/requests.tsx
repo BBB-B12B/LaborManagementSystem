@@ -189,6 +189,14 @@ type LaborEntry = {
   leaveTimes?: { custom?: string } | null;
 };
 
+// คอลัมน์เวลาใน popup รายชื่อแรงงาน (หัวตารางเดียวกับหน้ารายงานประจำวัน)
+const LABOR_SHIFT_COLUMNS = [
+  { key: 'day', label: 'เวลาทำงานปกติ' },
+  { key: 'otMorning', label: 'OT : เช้า' },
+  { key: 'otNoon', label: 'OT : เที่ยง' },
+  { key: 'otEvening', label: 'OT : เย็น' },
+] as const;
+
 // เฉพาะฟิลด์ที่ popup รายชื่อแรงงานต้องใช้จากแถวในตาราง
 type LaborRosterRow = {
   taskName?: string;
@@ -726,8 +734,24 @@ export default function WorkspaceRequestsPage() {
         totalHours += (dayHrs + otMorningHrsVal + otNoonHrsVal + otEveningHrsVal);
       });
 
-      // ดึงเวลาเริ่มทำงานกะต่าง ๆ ของพนักงานคนแรกมาใช้เป็นตัวแทนของกลุ่ม
-      const firstWorkerShiftTimes = laborList[0]?.shiftTimes || null;
+      // Each shift chip on the row answers "did anyone on this crew work that shift", so
+      // it has to be read across the whole list. Taking worker [0] as representative of
+      // the group hid every shift that only a later worker had: an evening OT entered for
+      // the third person rendered as "-" on the row while the OT-hours summary above,
+      // which does sum all of them, counted it. Where several people worked the same
+      // shift at different times the first of them stands for the row; the per-worker
+      // breakdown is in the labour-list dialog.
+      const mergedShiftTimes = LABOR_SHIFT_COLUMNS.reduce<Record<string, string | null>>(
+        (acc, col) => {
+          const owner = laborList.find((w: any) => w?.shiftTimes?.[col.key]);
+          acc[col.key] = owner ? owner.shiftTimes[col.key] : null;
+          return acc;
+        },
+        {}
+      );
+      const rowShiftTimes = Object.values(mergedShiftTimes).some(Boolean)
+        ? mergedShiftTimes
+        : null;
 
       rows.push({
         key: `${item.taskId}_${item.dateStr}`,
@@ -738,7 +762,7 @@ export default function WorkspaceRequestsPage() {
         projectName: item.projectName,
         createdBy: item.createdBy || 'ไม่ระบุ',
         laborCount: laborList.length,
-        shiftTimes: firstWorkerShiftTimes,
+        shiftTimes: rowShiftTimes,
         normalHours: Number(normalHours.toFixed(2)),
         otMorningHours: Number(otMorningHours.toFixed(2)),
         otNoonHours: Number(otNoonHours.toFixed(2)),
@@ -2353,7 +2377,7 @@ export default function WorkspaceRequestsPage() {
       <Dialog
         open={!!laborListRow}
         onClose={() => setLaborListRow(null)}
-        maxWidth="sm"
+        maxWidth="md"
         fullWidth
         PaperProps={{ sx: { borderRadius: '20px', p: 1.5 } }}
       >
@@ -2376,28 +2400,35 @@ export default function WorkspaceRequestsPage() {
           </Box>
 
           <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '12px' }}>
-            <Table size="small">
+            {/* nowrap: 1 คนต่อ 1 แถวเสมอ จอแคบให้เลื่อนแนวนอนแทนการตัดบรรทัด */}
+            <Table size="small" sx={{ '& .MuiTableCell-root': { whiteSpace: 'nowrap', px: 1.5 } }}>
               <TableHead sx={{ bgcolor: '#f8fafc' }}>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700, width: 44 }}>#</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>ชื่อ-สกุล</TableCell>
-                  <TableCell sx={{ fontWeight: 700, width: 110 }}>รหัสพนักงาน</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>เวลาทำงาน</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700, width: 48 }}>No.</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>ชื่อแรงงาน</TableCell>
+                  {LABOR_SHIFT_COLUMNS.map((col) => (
+                    <TableCell key={col.key} align="center" sx={{ fontWeight: 700 }}>
+                      {col.label}
+                    </TableCell>
+                  ))}
                 </TableRow>
               </TableHead>
               <TableBody>
                 {(laborListRow?.labor || []).map((w: LaborEntry, idx: number) => (
                   <TableRow key={w.workerId || w.employeeId || idx} hover>
-                    <TableCell sx={{ color: '#64748b' }}>{idx + 1}</TableCell>
+                    <TableCell align="center" sx={{ color: '#64748b' }}>{idx + 1}</TableCell>
                     <TableCell sx={{ fontWeight: 600, color: '#1f2937' }}>
+                      {w.employeeId ? `${w.employeeId} : ` : ''}
                       {w.name || w.workerName || `แรงงาน #${idx + 1}`}
                     </TableCell>
-                    <TableCell sx={{ color: '#64748b', fontSize: '0.78rem' }}>
-                      {w.employeeId || '-'}
-                    </TableCell>
-                    <TableCell sx={{ color: '#475569', fontSize: '0.78rem' }}>
-                      {getShiftText(w.shiftTimes)}
-                    </TableCell>
+                    {LABOR_SHIFT_COLUMNS.map((col) => {
+                      const time = w.shiftTimes?.[col.key];
+                      return (
+                        <TableCell key={col.key} align="center" sx={{ color: time ? '#1f2937' : '#cbd5e1' }}>
+                          {time || '-'}
+                        </TableCell>
+                      );
+                    })}
                   </TableRow>
                 ))}
               </TableBody>
