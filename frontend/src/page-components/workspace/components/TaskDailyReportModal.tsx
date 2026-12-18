@@ -24,8 +24,6 @@ import {
   LockOpen as LockOpenIcon,
   Lock as LockIcon,
   Info as InfoIcon,
-  People as PeopleIcon,
-  AccessTime as AccessTimeIcon,
   EventBusy as EventBusyIcon,
   AssignmentTurnedIn as AssignmentTurnedInIcon,
   CheckCircle as CheckCircleIcon,
@@ -103,6 +101,114 @@ const parseSafeDate = (val: any): Date | null => {
   }
   return isNaN(d.getTime()) ? null : d;
 };
+
+/**
+ * The daily summary is styled from the brand palette, not from generic slate: the dark head
+ * is the same Deep Indigo -> Dark Navy gradient the sidebar uses, so the dialog reads as part
+ * of the app rather than a window floating over it. Green stays the colour of progress by the
+ * user's call - orange is the brand accent, but people here read green as "done".
+ */
+const SUMMARY = {
+  navyFrom: '#2A2F55',
+  navyTo: '#0F1226',
+  ink: '#0F1226',
+  rule: '#E8EBF2',
+  label: '#0F1226',
+  body: '#0F1226',
+  unit: '#0F1226',
+  muted: '#0F1226',
+  green: '#22C55E',
+  greenBright: '#4ADE80',
+};
+
+/**
+ * One number with its unit, so every figure in the daily summary is set the same way.
+ */
+function MetricValue({
+  value,
+  unit,
+  small,
+}: {
+  value: number | string;
+  unit: string;
+  small?: boolean;
+}) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'baseline' }}>
+      <Typography
+        component="span"
+        sx={{
+          fontSize: small ? 20 : 25,
+          fontWeight: 700,
+          color: SUMMARY.ink,
+          lineHeight: 1.1,
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        {value}
+      </Typography>
+      <Typography component="span" sx={{ fontSize: 13, color: SUMMARY.unit, ml: 0.625 }}>
+        {unit}
+      </Typography>
+    </Box>
+  );
+}
+
+/**
+ * One line per shift that actually has hours. Shifts with nothing recorded fold into a
+ * single muted line instead of three rows reading "-": an empty row used to take as much
+ * space as a real one, which is what made a quiet day look like a broken screen.
+ */
+function HoursRows({
+  regular,
+  otMorning,
+  otNoon,
+  otEvening,
+}: {
+  regular: number;
+  otMorning: number;
+  otNoon: number;
+  otEvening: number;
+}) {
+  const rows = [
+    { label: 'เวลาปกติ', value: Number(regular) || 0 },
+    { label: 'OT เช้า', value: Number(otMorning) || 0 },
+    { label: 'OT เที่ยง', value: Number(otNoon) || 0 },
+    { label: 'OT เย็น', value: Number(otEvening) || 0 },
+  ];
+  const filled = rows.filter((r) => r.value > 0);
+  const empty = rows.filter((r) => r.value <= 0);
+
+  if (filled.length === 0) {
+    // Listing four empty shifts says nothing; one quiet sentence says the same thing.
+    return (
+      <Typography sx={{ fontSize: 13.5, color: SUMMARY.muted }}>ยังไม่มีการบันทึกชั่วโมงทำงาน</Typography>
+    );
+  }
+
+  return (
+    <>
+      {filled.map((r) => (
+        <Stack key={r.label} direction="row" justifyContent="space-between" sx={{ py: 0.625 }}>
+          <Typography sx={{ fontSize: 13.5, color: SUMMARY.body }}>{r.label}</Typography>
+          <Typography
+            sx={{ fontSize: 13.5, fontWeight: 600, color: SUMMARY.ink, fontVariantNumeric: 'tabular-nums' }}
+          >
+            {r.value} ชม.
+          </Typography>
+        </Stack>
+      ))}
+      {empty.length > 0 && (
+        <Stack direction="row" justifyContent="space-between" sx={{ py: 0.625 }}>
+          <Typography sx={{ fontSize: 13.5, color: SUMMARY.muted }}>
+            {empty.map((r) => r.label).join(' · ')}
+          </Typography>
+          <Typography sx={{ fontSize: 13.5, color: SUMMARY.muted }}>ไม่มี</Typography>
+        </Stack>
+      )}
+    </>
+  );
+}
 
 export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdated, initialDate }: TaskDailyReportModalProps) {
   const { enqueueSnackbar } = useSnackbar();
@@ -978,255 +1084,346 @@ export default function TaskDailyReportModal({ open, onClose, task, onTaskUpdate
 
                 {selectedSummary ? (
                   <Stack spacing={3} sx={{ flexGrow: 1 }}>
-                    <Grid container rowSpacing={2} columnSpacing={{ sm: 2 }}>
-                      <Grid item xs={12} sm={6}>
-                        <Stack spacing={2} sx={{ height: '100%' }}>
-                          <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-                              <PeopleIcon sx={{ color: '#0ea5e9', fontSize: 18 }} />
-                              <Typography variant="body2" sx={{ fontWeight: 700, color: '#475569' }}>แรงงาน (DC)</Typography>
-                            </Stack>
-                            {task?.isSupportRequest ? (
-                              <Stack direction="row" spacing={3} sx={{ mt: 1 }}>
-                                <Box sx={{ textAlign: 'center' }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>SITE</Typography>
-                                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
-                                    {selectedSummary.siteWorkerCount} <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: '#64748b' }}>คน</Typography>
-                                  </Typography>
-                                </Box>
-                                <Box sx={{ width: '1px', bgcolor: '#e2e8f0' }} />
-                                <Box sx={{ textAlign: 'center' }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>Support</Typography>
-                                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
-                                    {selectedSummary.supportWorkerCount} <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: '#64748b' }}>คน</Typography>
-                                  </Typography>
-                                </Box>
-                              </Stack>
-                            ) : (
-                              <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a' }}>
-                                {selectedSummary.siteWorkerCount} <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: '#64748b' }}>คน</Typography>
-                              </Typography>
-                            )}
-                            {selectedSummary.siteFmSelfPerformed && (
-                              <Typography variant="caption" sx={{ color: '#64748b', mt: 0.5, textAlign: 'center' }}>
-                                ไม่มีแรงงานทำงานนี้ (โฟร์แมนทำงานนี้ด้วยตัวเอง)
-                              </Typography>
-                            )}
-                          </Box>
-
-                          <Box sx={{ p: 2, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0', flexGrow: 1 }}>
-                            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-                              <AccessTimeIcon sx={{ fontSize: 18, color: '#475569' }} />
-                              <Typography variant="body2" sx={{ fontWeight: 700, color: '#334155' }}>
-                                รายละเอียดชั่วโมงการทำงาน
-                              </Typography>
-                            </Stack>
-                            {task?.isSupportRequest ? (
-                              <Stack direction="row" spacing={2}>
-                                <Box sx={{ flex: 1 }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1, textAlign: 'center' }}>SITE</Typography>
-                                  <Stack spacing={1}>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>Day</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.siteRegularHours} ชม.</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เช้า</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtMorning > 0 ? `${selectedSummary.siteOtMorning} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เที่ยง</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtNoon > 0 ? `${selectedSummary.siteOtNoon} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เย็น</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtEvening > 0 ? `${selectedSummary.siteOtEvening} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                  </Stack>
-                                </Box>
-                                <Box sx={{ width: '1px', bgcolor: '#e2e8f0' }} />
-                                <Box sx={{ flex: 1 }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', display: 'block', mb: 1, textAlign: 'center' }}>Support</Typography>
-                                  <Stack spacing={1}>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>Day</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.supportRegularHours} ชม.</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เช้า</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.supportOtMorning > 0 ? `${selectedSummary.supportOtMorning} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เที่ยง</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.supportOtNoon > 0 ? `${selectedSummary.supportOtNoon} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                    <Stack direction="row" justifyContent="space-between">
-                                      <Typography variant="caption" sx={{ color: '#64748b' }}>OT เย็น</Typography>
-                                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{selectedSummary.supportOtEvening > 0 ? `${selectedSummary.supportOtEvening} ชม.` : '-'}</Typography>
-                                    </Stack>
-                                  </Stack>
-                                </Box>
-                              </Stack>
-                            ) : (
-                              <Stack spacing={1}>
-                                <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#64748b' }}>Day : เวลาปกติ</Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedSummary.siteRegularHours} ชม.</Typography>
-                                </Stack>
-                                <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#64748b' }}>OT : เช้า</Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtMorning > 0 ? `${selectedSummary.siteOtMorning} ชม.` : '-'}</Typography>
-                                </Stack>
-                                <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#64748b' }}>OT : เที่ยง</Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtNoon > 0 ? `${selectedSummary.siteOtNoon} ชม.` : '-'}</Typography>
-                                </Stack>
-                                <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#64748b' }}>OT : เย็น</Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedSummary.siteOtEvening > 0 ? `${selectedSummary.siteOtEvening} ชม.` : '-'}</Typography>
-                                </Stack>
-                              </Stack>
-                            )}
-                          </Box>
-                        </Stack>
-                      </Grid>
-
-                      <Grid item xs={12} sm={6}>
-                        <Stack spacing={2} sx={{ height: '100%' }}>
-                          <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-                              <AccessTimeIcon sx={{ color: '#64748b', fontSize: 18 }} />
-                              <Typography variant="body2" sx={{ fontWeight: 700, color: '#475569' }}>ชั่วโมงการทำงานทั้งหมด</Typography>
-                            </Stack>
-
-                            {task?.isSupportRequest ? (
-                              <Stack direction="row" spacing={3} sx={{ mt: 1 }}>
-                                <Box sx={{ textAlign: 'center' }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>SITE</Typography>
-                                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
-                                    {selectedSummary.siteTotalHours} <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: '#64748b' }}>ชม.</Typography>
-                                  </Typography>
-                                </Box>
-                                <Box sx={{ width: '1px', bgcolor: '#e2e8f0' }} />
-                                <Box sx={{ textAlign: 'center' }}>
-                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>Support</Typography>
-                                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
-                                    {selectedSummary.supportTotalHours} <Typography component="span" variant="caption" sx={{ fontWeight: 600, color: '#64748b' }}>ชม.</Typography>
-                                  </Typography>
-                                </Box>
-                              </Stack>
-                            ) : (
-                              <Typography variant="h6" sx={{ fontWeight: 800, color: '#0f172a' }}>
-                                {selectedSummary.siteTotalHours} <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: '#64748b' }}>ชั่วโมง</Typography>
-                              </Typography>
-                            )}
-                          </Box>
-
-                          <Box sx={{ p: 2, flexGrow: 1, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                            {(() => {
-                              const allPhotos = [
-                                ...(selectedSummary.hasSiteReport ? selectedSummary.sitePhotos : []),
-                                ...(selectedSummary.hasSiteReport ? selectedSummary.laborPhotos : [])
-                              ].map(url => getImageUrl(url));
-                              
-                              const totalCount = allPhotos.length;
-
-                              return (
-                                <>
-                                  <Typography variant="caption" sx={{ color: '#64748b', mb: 1, display: 'block', textAlign: 'center', fontWeight: 700 }}>
-                                    รูปแนบทั้งหมด {totalCount > 0 ? `1/${totalCount}` : '0/0'}
-                                  </Typography>
-                                  <Stack direction="row" spacing={1} justifyContent="center">
-                                    {totalCount > 0 ? (
-                                      <Box 
-                                        component="img" 
-                                        src={allPhotos[0]} 
-                                        onClick={() => {
-                                          setPreviewImages(allPhotos);
-                                          setPreviewIndex(0);
-                                        }} 
-                                        sx={{ 
-                                          width: 120, 
-                                          height: 120, 
-                                          borderRadius: 2, 
-                                          objectFit: 'cover', 
-                                          cursor: 'zoom-in', 
-                                          transition: '0.2s', 
-                                          border: '1px solid #e2e8f0',
-                                          '&:hover': { opacity: 0.8, transform: 'scale(1.02)' } 
-                                        }} 
-                                      />
-                                    ) : (
-                                      <Box sx={{ width: '100%', py: 3, border: '1px dashed #cbd5e1', borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: '#f8fafc' }}>
-                                        <Typography variant="caption" color="text.secondary">ไม่มีรูปภาพแนบ</Typography>
-                                      </Box>
-                                    )}
-                                  </Stack>
-                                </>
-                              );
-                            })()}
-                          </Box>
-                        </Stack>
-                      </Grid>
-                    </Grid>
-
-                    <Box sx={{ mt: 2 }}>
-                          {selectedSummary.hasSiteReport ? (
-                            <Box sx={{ p: 2, flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                              <Typography variant="body2" sx={{ fontWeight: 700, color: '#334155', mb: 1, textAlign: 'center' }}>
-                                ความคืบหน้าของวัน
-                              </Typography>
-                              <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#059669', textAlign: 'center', mb: 0.5 }}>
-                                {selectedSummary.totalProgress}%
-                              </Typography>
-                              
-                              <Box sx={{ position: 'relative', width: '100%', mt: 1 }}>
-                                <Box sx={{ width: '100%', height: 24, bgcolor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 1 }} />
-                                
-                                {selectedSummary.pastProgress > 0 && (
-                                  <Box 
-                                    sx={{ 
-                                      position: 'absolute', top: 0, left: 0, height: 24, 
-                                      width: `${selectedSummary.pastProgress}%`, 
-                                      bgcolor: '#bbf7d0', 
-                                      border: '1px solid #22c55e', 
-                                      borderRight: 'none',
-                                      borderRadius: 1,
-                                      borderTopRightRadius: selectedSummary.progressAdded === 0 ? 1 : 0,
-                                      borderBottomRightRadius: selectedSummary.progressAdded === 0 ? 1 : 0,
-                                    }} 
-                                  />
-                                )}
-
-                                {selectedSummary.progressAdded > 0 && (
-                                  <Box 
-                                    sx={{ 
-                                      position: 'absolute', top: 0, left: `${selectedSummary.pastProgress}%`, height: 24, 
-                                      width: `${selectedSummary.progressAdded}%`, 
-                                      bgcolor: '#22c55e', 
-                                      border: '1px solid #16a34a', 
-                                      borderRadius: 1,
-                                      borderTopLeftRadius: selectedSummary.pastProgress === 0 ? 1 : 0,
-                                      borderBottomLeftRadius: selectedSummary.pastProgress === 0 ? 1 : 0,
-                                      display: 'flex', alignItems: 'center', justifyContent: 'center'
-                                    }} 
+                                        {/*
+                      One surface, not five panels. The head carries the day's headline on the sidebar's own navy
+                      gradient and everything else sits on white below it, so the eye lands on progress first
+                      without reading a word. Depth comes from a soft shadow rather than a hard 1px outline.
+                    */}
+                    <Box
+                      sx={{
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        bgcolor: '#fff',
+                        boxShadow: '0 1px 2px rgba(15,18,38,0.05), 0 14px 32px -16px rgba(15,18,38,0.28)',
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          background: `linear-gradient(135deg, ${SUMMARY.navyFrom} 0%, ${SUMMARY.navyTo} 100%)`,
+                          px: 3,
+                          py: 2.5,
+                        }}
+                      >
+                        {selectedSummary.hasSiteReport ? (
+                          <>
+                            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1.5}>
+                              <Box>
+                                <Typography
+                                  sx={{ fontSize: 11, letterSpacing: '0.09em', color: 'rgba(255,255,255,0.5)', mb: 1.25 }}
+                                >
+                                  ความคืบหน้าของวัน
+                                </Typography>
+                                <Box sx={{ display: 'flex', alignItems: 'baseline' }}>
+                                  <Typography
+                                    component="span"
+                                    sx={{
+                                      fontSize: 46,
+                                      fontWeight: 700,
+                                      color: '#fff',
+                                      lineHeight: 1,
+                                      // Large figures set at normal tracking read as spaced-out and clumsy;
+                                      // pulling them together is most of what makes a number look designed.
+                                      letterSpacing: '-1.5px',
+                                      fontVariantNumeric: 'tabular-nums',
+                                    }}
                                   >
-                                    {selectedSummary.progressAdded > 5 && (
-                                      <Typography variant="caption" sx={{ fontWeight: 800, color: '#ffffff', zIndex: 1 }}>
-                                        +{selectedSummary.progressAdded}%
-                                      </Typography>
-                                    )}
+                                    {selectedSummary.totalProgress}
+                                  </Typography>
+                                  <Typography
+                                    component="span"
+                                    sx={{ fontSize: 20, fontWeight: 600, color: 'rgba(255,255,255,0.55)', ml: 0.375 }}
+                                  >
+                                    %
+                                  </Typography>
+                                </Box>
+                              </Box>
+                              {selectedSummary.progressAdded > 0 && (
+                                <Box
+                                  sx={{
+                                    fontSize: 13,
+                                    fontWeight: 700,
+                                    color: SUMMARY.greenBright,
+                                    bgcolor: 'rgba(34,197,94,0.16)',
+                                    px: 1.625,
+                                    py: 0.75,
+                                    borderRadius: '999px',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  +{selectedSummary.progressAdded}% วันนี้
+                                </Box>
+                              )}
+                            </Stack>
+
+                            {/*
+                              The track is NOT clipped: the lit edge on the segment added today is a box-shadow,
+                              and overflow:hidden would cut it off. Each segment rounds its own outer end instead.
+                            */}
+                            <Box
+                              sx={{
+                                position: 'relative',
+                                width: '100%',
+                                height: 10,
+                                borderRadius: '999px',
+                                bgcolor: 'rgba(255,255,255,0.1)',
+                                mt: 2.25,
+                              }}
+                            >
+                              {selectedSummary.pastProgress > 0 && (
+                                <Box
+                                  sx={{
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: 0,
+                                    height: 10,
+                                    width: `${selectedSummary.pastProgress}%`,
+                                    bgcolor: 'rgba(255,255,255,0.32)',
+                                    borderRadius:
+                                      selectedSummary.progressAdded > 0
+                                        ? '999px 0 0 999px'
+                                        : '999px',
+                                  }}
+                                />
+                              )}
+                              {selectedSummary.progressAdded > 0 && (
+                                <Box
+                                  sx={{
+                                    position: 'absolute',
+                                    left: `${selectedSummary.pastProgress}%`,
+                                    top: 0,
+                                    height: 10,
+                                    width: `${selectedSummary.progressAdded}%`,
+                                    bgcolor: SUMMARY.green,
+                                    boxShadow: '0 0 14px rgba(34,197,94,0.75)',
+                                    borderRadius:
+                                      selectedSummary.pastProgress > 0
+                                        ? '0 999px 999px 0'
+                                        : '999px',
+                                  }}
+                                />
+                              )}
+                            </Box>
+
+                            <Stack direction="row" spacing={2.25} sx={{ mt: 1.375 }}>
+                              <Typography sx={{ fontSize: 11.5, color: 'rgba(255,255,255,0.52)' }}>
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    display: 'inline-block',
+                                    width: 7,
+                                    height: 7,
+                                    borderRadius: '2px',
+                                    bgcolor: 'rgba(255,255,255,0.32)',
+                                    mr: 0.75,
+                                  }}
+                                />
+                                ก่อนหน้า {selectedSummary.pastProgress}%
+                              </Typography>
+                              <Typography sx={{ fontSize: 11.5, color: 'rgba(255,255,255,0.52)' }}>
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    display: 'inline-block',
+                                    width: 7,
+                                    height: 7,
+                                    borderRadius: '2px',
+                                    bgcolor: SUMMARY.green,
+                                    mr: 0.75,
+                                  }}
+                                />
+                                เพิ่มวันนี้ {selectedSummary.progressAdded}%
+                              </Typography>
+                            </Stack>
+                          </>
+                        ) : (
+                          <Box sx={{ py: 1.25, textAlign: 'center' }}>
+                            <Typography sx={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>
+                              ทีม Site ยังไม่อัปเดตความคืบหน้าของวันนี้
+                            </Typography>
+                          </Box>
+                        )}
+                      </Box>
+
+                      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                        <Box sx={{ px: 3, py: 2.125, borderRight: `1px solid ${SUMMARY.rule}` }}>
+                          <Typography sx={{ fontSize: 11, letterSpacing: '0.07em', color: SUMMARY.label, mb: 0.75 }}>
+                            แรงงาน (DC)
+                          </Typography>
+                          {task?.isSupportRequest ? (
+                            <Stack direction="row" spacing={2.5}>
+                              <Box>
+                                <Typography sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em' }}>
+                                  SITE
+                                </Typography>
+                                <MetricValue value={selectedSummary.siteWorkerCount} unit="คน" small />
+                              </Box>
+                              <Box>
+                                <Typography sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em' }}>
+                                  SUPPORT
+                                </Typography>
+                                <MetricValue value={selectedSummary.supportWorkerCount} unit="คน" small />
+                              </Box>
+                            </Stack>
+                          ) : (
+                            <MetricValue value={selectedSummary.siteWorkerCount} unit="คน" />
+                          )}
+                          {selectedSummary.siteFmSelfPerformed && (
+                            <Typography sx={{ fontSize: 12, color: SUMMARY.label, mt: 0.625 }}>
+                              โฟร์แมนทำงานนี้ด้วยตัวเอง
+                            </Typography>
+                          )}
+                        </Box>
+                        <Box sx={{ px: 3, py: 2.125 }}>
+                          <Typography sx={{ fontSize: 11, letterSpacing: '0.07em', color: SUMMARY.label, mb: 0.75 }}>
+                            ชั่วโมงรวม
+                          </Typography>
+                          {task?.isSupportRequest ? (
+                            <Stack direction="row" spacing={2.5}>
+                              <Box>
+                                <Typography sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em' }}>
+                                  SITE
+                                </Typography>
+                                <MetricValue value={selectedSummary.siteTotalHours} unit="ชม." small />
+                              </Box>
+                              <Box>
+                                <Typography sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em' }}>
+                                  SUPPORT
+                                </Typography>
+                                <MetricValue value={selectedSummary.supportTotalHours} unit="ชม." small />
+                              </Box>
+                            </Stack>
+                          ) : (
+                            <MetricValue value={selectedSummary.siteTotalHours} unit="ชม." />
+                          )}
+                        </Box>
+                      </Box>
+
+                      <Box sx={{ px: 3, py: 2, borderTop: `1px solid ${SUMMARY.rule}` }}>
+                        <Typography sx={{ fontSize: 11, letterSpacing: '0.07em', color: SUMMARY.label, mb: 1.375 }}>
+                          รายละเอียดชั่วโมง
+                        </Typography>
+                        {task?.isSupportRequest ? (
+                          <Stack direction="row" spacing={3}>
+                            <Box sx={{ flex: 1 }}>
+                              <Typography
+                                sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em', mb: 0.5 }}
+                              >
+                                SITE
+                              </Typography>
+                              <HoursRows
+                                regular={selectedSummary.siteRegularHours}
+                                otMorning={selectedSummary.siteOtMorning}
+                                otNoon={selectedSummary.siteOtNoon}
+                                otEvening={selectedSummary.siteOtEvening}
+                              />
+                            </Box>
+                            <Box sx={{ flex: 1 }}>
+                              <Typography
+                                sx={{ fontSize: 10.5, fontWeight: 700, color: SUMMARY.label, letterSpacing: '0.06em', mb: 0.5 }}
+                              >
+                                SUPPORT
+                              </Typography>
+                              <HoursRows
+                                regular={selectedSummary.supportRegularHours}
+                                otMorning={selectedSummary.supportOtMorning}
+                                otNoon={selectedSummary.supportOtNoon}
+                                otEvening={selectedSummary.supportOtEvening}
+                              />
+                            </Box>
+                          </Stack>
+                        ) : (
+                          <HoursRows
+                            regular={selectedSummary.siteRegularHours}
+                            otMorning={selectedSummary.siteOtMorning}
+                            otNoon={selectedSummary.siteOtNoon}
+                            otEvening={selectedSummary.siteOtEvening}
+                          />
+                        )}
+                      </Box>
+
+                      {(() => {
+                        const allPhotos = [
+                          ...(selectedSummary.hasSiteReport ? selectedSummary.sitePhotos : []),
+                          ...(selectedSummary.hasSiteReport ? selectedSummary.laborPhotos : []),
+                        ].map((url) => getImageUrl(url));
+                        const totalCount = allPhotos.length;
+
+                        return (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 1.5,
+                              px: 3,
+                              py: 2,
+                              borderTop: `1px solid ${SUMMARY.rule}`,
+                            }}
+                          >
+                            <Typography
+                              sx={{ fontSize: 11, letterSpacing: '0.07em', color: SUMMARY.label, whiteSpace: 'nowrap' }}
+                            >
+                              {totalCount > 0 ? `รูปแนบ ${totalCount} รูป` : 'รูปแนบ'}
+                            </Typography>
+                            {totalCount > 0 ? (
+                              <Stack direction="row" spacing={0.875}>
+                                {/* Three thumbnails and a count beats one large one labelled "1/5", which read
+                                    as a page number rather than as "there are five of these". */}
+                                {allPhotos.slice(0, 3).map((url, i) => (
+                                  <Box
+                                    key={`${url}-${i}`}
+                                    component="img"
+                                    src={url}
+                                    onClick={() => {
+                                      setPreviewImages(allPhotos);
+                                      setPreviewIndex(i);
+                                    }}
+                                    sx={{
+                                      width: 42,
+                                      height: 42,
+                                      borderRadius: '11px',
+                                      objectFit: 'cover',
+                                      cursor: 'zoom-in',
+                                      transition: 'transform 0.18s ease, box-shadow 0.18s ease',
+                                      '&:hover': {
+                                        transform: 'translateY(-2px)',
+                                        boxShadow: '0 6px 16px -6px rgba(15,18,38,0.45)',
+                                      },
+                                    }}
+                                  />
+                                ))}
+                                {totalCount > 3 && (
+                                  <Box
+                                    onClick={() => {
+                                      setPreviewImages(allPhotos);
+                                      setPreviewIndex(3);
+                                    }}
+                                    sx={{
+                                      width: 42,
+                                      height: 42,
+                                      borderRadius: '11px',
+                                      bgcolor: '#F4F6FA',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer',
+                                      fontSize: 12.5,
+                                      fontWeight: 600,
+                                      color: SUMMARY.navyFrom,
+                                      transition: 'background-color 0.18s ease',
+                                      '&:hover': { bgcolor: SUMMARY.rule },
+                                    }}
+                                  >
+                                    +{totalCount - 3}
                                   </Box>
                                 )}
-                              </Box>
-                            </Box>
-                          ) : (
-                            <Box sx={{ p: 2, flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', border: '2px dashed #e2e8f0', borderRadius: 3, bgcolor: '#f8fafc' }}>
-                              <Typography variant="body2" sx={{ fontWeight: 600, color: '#94a3b8', textAlign: 'center' }}>
-                                ทีม Site ยังไม่อัปเดตความคืบหน้า
-                              </Typography>
-                            </Box>
-                          )}
+                              </Stack>
+                            ) : (
+                              <Typography sx={{ fontSize: 13.5, color: SUMMARY.muted }}>ไม่มีรูปภาพแนบ</Typography>
+                            )}
+                          </Box>
+                        );
+                      })()}
                     </Box>
                   </Stack>
                 ) : (
