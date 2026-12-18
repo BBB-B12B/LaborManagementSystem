@@ -12,6 +12,8 @@ import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
 import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
+import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
+import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
 import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
 import { activityService } from '../../services/activity/ActivityService';
 
@@ -39,6 +41,21 @@ router.post('/sitetalent/projects/query', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   try { return res.json({ success: true, data: await querySiteTalentProjects(bearer(req), req.body) }); }
   catch (error) { return siteTalentError(res, error); }
+});
+// Server-to-server only. Even a valid request receives one current status bit, never a catalog or name.
+router.post('/sitetalent/project-active', async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  const input=req.body;
+  if (process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED !== 'true' ||
+      !input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1 ||
+      !validSiteTalentProjectId(input.id) ||
+      !acceptsSiteTalentStatusCheck(input.id,req.get('x-sitetalent-project-proof'),process.env.LMS_SITETALENT_PROJECT_STATUS_KEY)) {
+    return res.status(404).json({success:false});
+  }
+  try {
+    const [project]=await readSiteTalentProjectRows([input.id]);
+    return res.json({success:true,data:{active:project?.status === 'กำลังดำเนินการอยู่'}});
+  } catch(e) { return siteTalentError(res,e); }
 });
 router.post('/sitetalent/enroll', joinLimiter, async (req,res) => {
   res.set('Cache-Control','private, no-store');
