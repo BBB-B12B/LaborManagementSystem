@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../config/collections', () => ({ collections: {} }));
 vi.mock('../projectService', () => ({ validSiteTalentProjectId: (id: unknown) => typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) }));
+vi.mock('./SiteTalentCompanyPhotos', () => ({}));
 vi.mock('./SiteTalentProjects', () => ({ querySiteTalentProjects: vi.fn() }));
 import { projectCompanyRoster, selectRosterScope } from './SiteTalentCompanyRoster';
 

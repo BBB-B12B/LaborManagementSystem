@@ -12,7 +12,8 @@ import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
 import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
-import { acceptsSiteTalentWorkload } from '../../services/auth/SiteTalentWorkloadStatus';
+import { COMPANY_PHOTO_PATH, companyPhotos } from '../../services/auth/SiteTalentCompanyPhotos';
+import { acceptsSiteTalentWorkload, COMPANY_PHOTOS_AUDIENCE } from '../../services/auth/SiteTalentWorkloadStatus';
 import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
 import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
 import { readSiteTalentCompanyRoster } from '../../services/auth/SiteTalentCompanyRoster';
@@ -49,6 +50,20 @@ router.post('/sitetalent/company-roster/query', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   try { return res.json({ success: true, data: await readSiteTalentCompanyRoster(bearer(req), req.body) }); }
   catch (error) { return siteTalentError(res, error); }
+});
+// Both the SiteTalent runtime identity and the individual LMS session must be valid.
+router.post(COMPANY_PHOTO_PATH, async (req,res) => {
+  res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+  const session = bearer(req);
+  if (!session) return res.status(401).json({success:false});
+  const subject = process.env.LMS_SITETALENT_PROJECT_STATUS_WORKLOAD_SUBJECT;
+  if (!subject || !await acceptsSiteTalentWorkload(req.get('x-sitetalent-workload-identity'),subject,undefined,COMPANY_PHOTOS_AUDIENCE))
+    return res.status(403).json({success:false});
+  try {
+    const result=await companyPhotos(session,req.body);
+    if ('jpeg' in result && Buffer.isBuffer(result.jpeg)) return res.type('image/jpeg').send(result.jpeg);
+    return res.json({success:true,data:result});
+  } catch(e) { return siteTalentError(res,e); }
 });
 // Server-to-server only. Even a valid request receives one current status bit, never a catalog or name.
 router.post('/sitetalent/project-active', async (req,res) => {
