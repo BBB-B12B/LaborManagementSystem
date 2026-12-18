@@ -12,6 +12,7 @@ import { authService } from '../../services/auth/AuthService';
 import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
 import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
+import { acceptsSiteTalentWorkload } from '../../services/auth/SiteTalentWorkloadStatus';
 import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
 import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
 import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
@@ -48,8 +49,14 @@ router.post('/sitetalent/project-active', async (req,res) => {
   const input=req.body;
   if (process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED !== 'true' ||
       !input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1 ||
-      !validSiteTalentProjectId(input.id) ||
-      !acceptsSiteTalentStatusCheck(input.id,req.get('x-sitetalent-project-proof'),process.env.LMS_SITETALENT_PROJECT_STATUS_KEY)) {
+      !validSiteTalentProjectId(input.id)) {
+    return res.status(404).json({success:false});
+  }
+  const subject=process.env.LMS_SITETALENT_PROJECT_STATUS_WORKLOAD_SUBJECT;
+  const verified=subject!==undefined
+    ? await acceptsSiteTalentWorkload(req.get('x-sitetalent-workload-identity'),subject)
+    : acceptsSiteTalentStatusCheck(input.id,req.get('x-sitetalent-project-proof'),process.env.LMS_SITETALENT_PROJECT_STATUS_KEY);
+  if (!verified) {
     return res.status(404).json({success:false});
   }
   try {
