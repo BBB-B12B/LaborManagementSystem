@@ -15,6 +15,7 @@ import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope
 import { acceptsSiteTalentWorkload } from '../../services/auth/SiteTalentWorkloadStatus';
 import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
 import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
+import { readSiteTalentCompanyRoster } from '../../services/auth/SiteTalentCompanyRoster';
 import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
 import { activityService } from '../../services/activity/ActivityService';
 
@@ -41,6 +42,12 @@ router.get('/sitetalent/scope', async (req,res) => {
 router.post('/sitetalent/projects/query', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   try { return res.json({ success: true, data: await querySiteTalentProjects(bearer(req), req.body) }); }
+  catch (error) { return siteTalentError(res, error); }
+});
+// Read-only projection; canonical LMS session and project scope are checked on every request.
+router.post('/sitetalent/company-roster/query', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try { return res.json({ success: true, data: await readSiteTalentCompanyRoster(bearer(req), req.body) }); }
   catch (error) { return siteTalentError(res, error); }
 });
 // Server-to-server only. Even a valid request receives one current status bit, never a catalog or name.
