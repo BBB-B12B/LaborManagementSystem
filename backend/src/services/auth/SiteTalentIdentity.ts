@@ -1,3 +1,4 @@
+import { departmentCode, siteTalentHomeProject } from './SiteTalentDepartmentPolicy';
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import type { Transaction } from 'firebase-admin/firestore';
@@ -44,6 +45,8 @@ export async function readSiteTalentScope(idToken: string) {
     uid: claims.uid, aud: claims.aud, iss: claims.iss, exp: claims.exp,
     roleId: raw.roleId as 'GOD' | 'AM' | 'FM' | 'MD',
     projectLocationIds: raw.projectLocationIds as string[],
+    siteTalentDepartment: departmentCode(raw.department),
+    siteTalentHomeProjectId: siteTalentHomeProject(raw.siteTalentHomeProjectId, raw.projectLocationIds),
     canManageSiteTalentAccounts: accountAdminScope(claims.uid, raw, process.env).size > 0,
     username: typeof raw.username === 'string' ? raw.username.slice(0, 254) : '',
     name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : '',

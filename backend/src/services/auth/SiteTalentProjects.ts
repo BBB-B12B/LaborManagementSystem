@@ -1,6 +1,7 @@
+import { departmentReadOnlyRows } from './SiteTalentDepartmentPolicy';
 import { AppError } from '../../api/middleware/errorHandler';
 import {
-  readSiteTalentProjectRows, siteTalentProjectsEnabled, validSiteTalentProjectId,
+  readSiteTalentMasterCatalog, readSiteTalentProjectRows, siteTalentProjectsEnabled, validSiteTalentProjectId,
 } from '../projectService';
 import { allowWorkspaceProjectRead, workspaceReadScope } from './SiteTalentWorkspaceReadPolicy';
 import { readSiteTalentScope } from './SiteTalentIdentity';
@@ -12,9 +13,45 @@ export async function querySiteTalentProjects(idToken: string, body: unknown) {
   if (!fullCatalog && !preview) throw new AppError('SiteTalent projects unavailable', 404);
   const actor = await readSiteTalentScope(idToken);
   const ids = (body as { ids?: unknown } | null)?.ids;
-  if (!body || Array.isArray(body) || Object.keys(body).length !== 1 ||
+  const visibility = (body as { visibility?: unknown } | null)?.visibility;
+  if (visibility === "master" || visibility === "master-department") {
+    if (!body || Array.isArray(body) || Object.keys(body).length !== 1) throw new AppError('Invalid catalog request',400);
+    if (!fullCatalog || process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED !== 'true') {
+      throw new AppError('SiteTalent master catalog unavailable',404);
+    }
+    if (visibility === "master-department") {
+      if (process.env.LMS_SITETALENT_DEPARTMENT_READ_ENABLED !== 'true' ||
+          !['AM','FM'].includes(actor.roleId) || !actor.siteTalentDepartment) {
+        throw new AppError('SiteTalent department projects unavailable',403);
+      }
+      return { projects:departmentReadOnlyRows(actor.siteTalentDepartment,await readSiteTalentMasterCatalog()) };
+    }
+    if (actor.roleId === 'GOD') {
+      if (!isBridgeOwner(actor.uid)) throw new AppError('Authorized LMS owner required',403);
+      return { projects:await readSiteTalentMasterCatalog() };
+    }
+    const assigned=actor.roleId==='MD'
+      ? (process.env.LMS_SITETALENT_OWNER_PROJECT_IDS??'').split(',').map(id=>id.trim()).filter(validSiteTalentProjectId)
+      : actor.projectLocationIds;
+    const unique=[...new Set(assigned)];
+    if (unique.length>200) throw new AppError('SiteTalent catalog exceeds the supported size',503);
+    const projects=[];
+    for(let i=0;i<unique.length;i+=100) projects.push(...await readSiteTalentProjectRows(unique.slice(i,i+100)));
+    return { projects };
+  }
+  const departmentRead = visibility === "department";
+  if (!body || Array.isArray(body) || Object.keys(body).length !== (departmentRead ? 2 : 1) ||
+      (visibility !== undefined && !departmentRead) ||
       !Array.isArray(ids) || ids.length > 100 || !ids.every(validSiteTalentProjectId)) {
     throw new AppError('Invalid project IDs', 400);
+  }
+  if (departmentRead) {
+    if (!fullCatalog || process.env.LMS_SITETALENT_DEPARTMENT_READ_ENABLED !== "true" ||
+        !["AM", "FM"].includes(actor.roleId) || !actor.siteTalentDepartment) {
+      throw new AppError('SiteTalent department projects unavailable', 403);
+    }
+    const rows = await readSiteTalentProjectRows([...new Set(ids)]);
+    return { projects: departmentReadOnlyRows(actor.siteTalentDepartment, rows) };
   }
   if (!fullCatalog) {
     if (!allowWorkspaceProjectRead(actor, ids, preview)) throw new AppError('SiteTalent projects unavailable', 404);

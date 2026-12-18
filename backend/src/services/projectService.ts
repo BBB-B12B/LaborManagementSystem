@@ -70,6 +70,14 @@ export async function readSiteTalentProjectRows(ids: string[]) {
   return docs.filter(doc => doc.exists).map(bridgeProject);
 }
 
+/** Read the canonical catalog for a specifically authorized bridge administrator. */
+export async function readSiteTalentMasterCatalog() {
+  const max=200;
+  const docs=await getProjectCollection().limit(max+1).get();
+  if (docs.size>max) throw new AppError('SiteTalent catalog exceeds the supported size; use reviewed pagination', 503);
+  return docs.docs.map(bridgeProject);
+}
+
 const normalizeStatusValue = (status?: string): string => {
   if (!status) {
     return STATUS_THAI_MAP.active;
@@ -347,7 +355,12 @@ export async function deleteProject(id: string): Promise<void> {
     throw new Error('ไม่พบโครงการ');
   }
 
-  await projectRef.delete();
+  if (process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED === 'true') {
+    // The master ID remains reserved, and both systems retain prior history.
+    await projectRef.update({status: STATUS_THAI_MAP.completed, updatedAt: FieldValue.serverTimestamp()});
+  } else {
+    await projectRef.delete();
+  }
 
   clearProjectCache();
   projectCache.delete(detailCacheKey(id));
