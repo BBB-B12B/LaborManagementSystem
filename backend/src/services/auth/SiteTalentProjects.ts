@@ -30,9 +30,10 @@ export async function querySiteTalentProjects(idToken: string, body: unknown) {
       if (!isBridgeOwner(actor.uid)) throw new AppError('Authorized LMS owner required',403);
       return { projects:await readSiteTalentMasterCatalog() };
     }
-    const assigned=actor.roleId==='MD'
-      ? (process.env.LMS_SITETALENT_OWNER_PROJECT_IDS??'').split(',').map(id=>id.trim()).filter(validSiteTalentProjectId)
-      : actor.projectLocationIds;
+    // A designated MD has already passed the LMS owner-UID check in readSiteTalentScope.
+    // Match the native LMS MD catalog; never promote the user's native role or grant account-admin write scopes.
+    if (actor.roleId === 'MD') return { projects:await readSiteTalentMasterCatalog() };
+    const assigned=actor.projectLocationIds;
     const unique=[...new Set(assigned)];
     if (unique.length>200) throw new AppError('SiteTalent catalog exceeds the supported size',503);
     const projects=[];

@@ -6,7 +6,7 @@
  * Create/Update/Delete require FM, PM, or Admin roles
  */
 
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import {
   getAllProjectsHandler,
   getActiveProjectsHandler,
@@ -18,7 +18,8 @@ import {
   getNextProjectCodeHandler,
   getSupportOptionsHandler,
 } from '../../controllers/projectController';
-import { authenticate } from '../middleware/auth';
+import { isDesignatedRegistryEditor } from '../../services/project/ProjectRegistryPolicy';
+import { authenticate, type AuthRequest } from '../middleware/auth';
 import { authorize } from '../middleware/authorize';
 import projectConfigsRoutes from './projectConfigs.routes';
 
@@ -28,6 +29,15 @@ const router = Router();
  * All routes require authentication
  */
 router.use(authenticate);
+const defaultEditor = authorize(['FM', 'PM', 'AM']);
+const registryEditor: RequestHandler = (req, res, next) => {
+  if (isDesignatedRegistryEditor((req as AuthRequest).user, process.env)) return next();
+  return defaultEditor(req, res, next);
+};
+router.get('/editor-capabilities', (req, res) => {
+  res.set('Cache-Control','private, no-store');
+  res.json({success:true,data:{delegatedEditor:isDesignatedRegistryEditor((req as AuthRequest).user, process.env)}});
+});
 
 /**
  * GET /api/projects
@@ -53,7 +63,7 @@ router.get('/departments', getDepartmentsHandler);
  * GET /api/projects/next-code
  * Retrieve the next running project code
  */
-router.get('/next-code', authorize(['FM', 'PM', 'AM']), getNextProjectCodeHandler);
+router.get('/next-code', registryEditor, getNextProjectCodeHandler);
 
 /**
  * GET /api/projects/support-options
@@ -74,14 +84,14 @@ router.get('/:id', getProjectByIdHandler);
  * Create a new project
  * Requires: FM, PM, AM roles
  */
-router.post('/', authorize(['FM', 'PM', 'AM']), createProjectHandler);
+router.post('/', registryEditor, createProjectHandler);
 
 /**
  * PUT /api/projects/:id
  * Update an existing project
  * Requires: FM, PM, AM roles
  */
-router.put('/:id', authorize(['FM', 'PM', 'AM']), updateProjectHandler);
+router.put('/:id', registryEditor, updateProjectHandler);
 
 /**
  * DELETE /api/projects/:id
