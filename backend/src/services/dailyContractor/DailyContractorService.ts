@@ -23,6 +23,7 @@ import { db } from '../../config/firebase';
 import { AppError } from '../../api/middleware/errorHandler';
 import { logger } from '../../utils/logger';
 import { config } from '../../config';
+import { commitNativeRosterChange, rosterJournalWritesEnabled } from '../auth/SiteTalentRosterJournal';
 import { projectLocationService } from '../project/ProjectLocationService';
 
 /**
@@ -146,7 +147,14 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
         throw new AppError('Daily Contractor ID already exists (Duplicate Employee ID)', 409);
       }
 
-      const dc = await this.createWithId(docId, dcData);
+      const dc = !rosterJournalWritesEnabled()?await this.createWithId(docId, dcData):await (async()=>{
+        const ref=this.collection.doc(docId);
+        await commitNativeRosterChange(db,ref,before=>{
+          if(before)throw new AppError('Daily Contractor ID already exists (Duplicate Employee ID)',409);
+          return {after:{...dcData,id:docId},changed:true,write:tx=>tx.create(ref,{...dcData,id:docId})};
+        });
+        return (await ref.get()).data()!;
+      })();
       logger.info(`Daily contractor created: ${dc.employeeId} (ID: ${dc.id})`, { dcId: dc.id });
 
       return this.toDTO(dc);
@@ -304,7 +312,14 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
       // Remove password from update data (we use passwordHash)
       delete (updateData as any).password;
 
-      const dc = await this.update(id, updateData);
+      const dc = !rosterJournalWritesEnabled()?await this.update(id, updateData):await (async()=>{
+        const ref=this.collection.doc(id);
+        const changed=await commitNativeRosterChange(db,ref,before=>{
+          if(!before)return {after:null,changed:false,write:()=>{}};
+          return {after:{...before,...updateData,id},changed:true,write:tx=>tx.update(ref,updateData)};
+        });
+        return changed?(await ref.get()).data()??null:null;
+      })();
       if (dc) {
         logger.info(`Daily contractor updated: ${dc.employeeId}`, { dcId: id });
         return this.toDTO(dc);
@@ -849,6 +864,12 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
     try {
       logger.info(`Attempting to soft delete DC with ID: ${id}`);
       const docRef = this.collection.doc(id);
+      if(rosterJournalWritesEnabled()) {
+        const update={isActive:false,updatedAt:new Date(),updatedBy:updatedBy||'system'};
+        return await commitNativeRosterChange(db,docRef,before=>before?
+          {after:{...before,...update,id},changed:true,write:tx=>tx.update(docRef,update)}:
+          {after:null,changed:false,write:()=>{}});
+      }
       const doc = await docRef.get();
 
       if (!doc.exists) {
