@@ -3,6 +3,8 @@ import { collections } from '../../config/collections';
 import { validSiteTalentProjectId } from '../projectService';
 import { querySiteTalentProjects } from './SiteTalentProjects';
 
+import { companyPortraitSummaries, companyWorkerKey } from './SiteTalentCompanyPhotos';
+
 const limit = 1000;
 type Project = { id: string; status: string };
 type DcRecord = { id: string; projectLocationId?: unknown; employeeId?: unknown; name?: unknown; skillId?: unknown; isActive?: unknown };
@@ -35,15 +37,19 @@ export async function readSiteTalentCompanyRoster(token: string, body: unknown) 
   if (projectId !== null && !validSiteTalentProjectId(projectId)) throw new AppError('Invalid project ID', 400);
   const catalog = await querySiteTalentProjects(token, { visibility: 'master' });
   const ids = selectRosterScope(projectId, catalog.projects);
-  const rows: DcRecord[] = [];
+  const rows: Array<DcRecord & {workerKey:string;workerRevision:string}> = [];
   for (let offset = 0; offset < ids.length; offset += 30) {
     const matches = await collections.dailyContractors
       .where('projectLocationId', 'in', ids.slice(offset, offset + 30))
       .select('projectLocationId', 'employeeId', 'name', 'skillId', 'isActive')
       .limit(limit + 1 - rows.length)
       .get();
-    for (const doc of matches.docs) rows.push({ ...doc.data(), id: doc.id });
+    for (const doc of matches.docs) rows.push({ ...doc.data(), id: doc.id, workerKey:companyWorkerKey(doc.createTime), workerRevision:companyWorkerKey(doc.updateTime) });
     if (rows.length > limit) throw new AppError('Company roster exceeds supported size; select one project', 413);
   }
-  return { workers: projectCompanyRoster(rows, ids) };
+  const workers = projectCompanyRoster(rows, ids);
+  const workerIds = new Set(workers.map(w => w.id));
+  const info = process.env.LMS_SITETALENT_PROJECT_STATUS_WORKLOAD_SUBJECT
+    ? await companyPortraitSummaries(rows.filter(row => workerIds.has(row.id))) : new Map<string,{portraitVersion?:string;photoPending?:true}>();
+  return { workers: workers.map(w => ({...w, ...info.get(w.id)})) };
 }
