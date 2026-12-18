@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useAuthStore } from '@/store/authStore';
-import { parseProjectEditorLink, PROJECT_EDITOR_ROLES } from '@/page-components/project-management/editorLink';
+import { parseProjectEditorLink, PROJECT_EDITOR_ROLES, PROJECT_REGISTRY_ENTRY_ROLES } from '@/page-components/project-management/editorLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Container,
@@ -22,6 +22,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/ico
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { Layout, ProtectedRoute } from '@/components/layout';
 import { BackButton, LoadingSpinner, useToast, useDeleteConfirmDialog } from '@/components/common';
+import { useDelegatedRegistryEditor } from '@/page-components/project-management/useDelegatedRegistryEditor';
 import { projectService, type Project } from '@/services/projectService';
 import { ProjectDrawer } from '@/page-components/project-management/components/ProjectDrawer';
 import { ProjectCreateModal } from '@/page-components/project-management/components/ProjectCreateModal';
@@ -59,7 +60,8 @@ export default function ProjectListPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading, user } = useAuthStore();
   const role = user?.roleCode || user?.roleId || '';
-  const canManage = !authLoading && isAuthenticated && user?.isActive === true && PROJECT_EDITOR_ROLES.includes(role);
+  const delegatedEditor = useDelegatedRegistryEditor();
+  const canManage = !authLoading && isAuthenticated && user?.isActive === true && (PROJECT_EDITOR_ROLES.includes(role) || (role==='MD' && delegatedEditor.data===true));
   const editorLink = parseProjectEditorLink(router.query);
   const consumedEditor = useRef(false);
   const queryClient = useQueryClient();
@@ -252,7 +254,7 @@ export default function ProjectListPage() {
               <EditIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title="ลบ">
+          {role!=='MD' && <Tooltip title="ลบ">
             <IconButton
               size="small"
               onClick={() =>
@@ -262,7 +264,7 @@ export default function ProjectListPage() {
             >
               <DeleteIcon fontSize="small" />
             </IconButton>
-          </Tooltip>
+          </Tooltip>}
         </Box>
       ),
     },
@@ -271,8 +273,11 @@ export default function ProjectListPage() {
   if (!router.isReady) return <LoadingSpinner fullPage message="กำลังโหลด..." size="large" />;
 
   return (
-    <ProtectedRoute requiredRoles={PROJECT_EDITOR_ROLES} signInQuery={editorLink ?? undefined}>
+    <ProtectedRoute requiredRoles={PROJECT_REGISTRY_ENTRY_ROLES} signInQuery={editorLink ?? undefined}>
       <Layout>
+        {role==='MD'&&!canManage ? <Container sx={{my:4}}>{delegatedEditor.isFetching ?
+          <LoadingSpinner message="กำลังตรวจสิทธิ์ทะเบียนโครงการ" /> :
+          <Typography>บัญชีนี้ยังไม่ได้รับสิทธิ์จัดการทะเบียนโครงการ</Typography>}</Container> :
         <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
           {/* <BackButton href="/management" /> removed as per global header change */}
           <Box
@@ -331,7 +336,7 @@ export default function ProjectListPage() {
             onSubmit={handleCreateSubmit}
             isLoading={createMutation.isPending}
           />
-        </Container>
+        </Container>}
       </Layout>
     </ProtectedRoute>
   );

@@ -41,13 +41,15 @@ export async function readSiteTalentScope(idToken: string) {
        !(raw.roleId === 'MD' && siteTalentOwnerUids().includes(claims.uid))) ||
       !Array.isArray(raw.projectLocationIds) || raw.projectLocationIds.length > 100 ||
       !raw.projectLocationIds.every((id: unknown) => typeof id === 'string' && IDENTIFIER.test(id))) throw denied();
+  const accountAdminProjectIds = [...accountAdminScope(claims.uid, raw, process.env)];
   return {
     uid: claims.uid, aud: claims.aud, iss: claims.iss, exp: claims.exp,
     roleId: raw.roleId as 'GOD' | 'AM' | 'FM' | 'MD',
     projectLocationIds: raw.projectLocationIds as string[],
     siteTalentDepartment: departmentCode(raw.department),
     siteTalentHomeProjectId: siteTalentHomeProject(raw.siteTalentHomeProjectId, raw.projectLocationIds),
-    canManageSiteTalentAccounts: accountAdminScope(claims.uid, raw, process.env).size > 0,
+    canManageSiteTalentAccounts: accountAdminProjectIds.length > 0,
+    accountAdminProjectIds,
     username: typeof raw.username === 'string' ? raw.username.slice(0, 254) : '',
     name: typeof raw.name === 'string' ? raw.name.slice(0, 120) : '',
   };

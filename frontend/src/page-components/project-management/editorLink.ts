@@ -2,6 +2,7 @@
 export type ProjectEditorLink = { editor: 'create' } | { editor: 'edit'; projectId: string };
 
 export const PROJECT_EDITOR_ROLES = ['GOD', 'FM', 'PM', 'AM'];
+export const PROJECT_REGISTRY_ENTRY_ROLES = [...PROJECT_EDITOR_ROLES, 'MD'];
 export const PROJECT_MANAGEMENT_PATH = '/project-management/';
 
 export function parseProjectEditorLink(query: Record<string, unknown>): ProjectEditorLink | null {

@@ -23,6 +23,7 @@ import { Layout, ProtectedRoute } from '@/components/layout';
 
 import { useAuthStore } from '@/store/authStore';
 import { usePermissions } from '@/utils/permissions';
+import { useDelegatedRegistryEditor } from '@/page-components/project-management/useDelegatedRegistryEditor';
 
 const MANAGEMENT_SECTIONS = [
   {
@@ -77,7 +78,9 @@ export default function ManagementHubPage() {
   const { user } = useAuthStore();
   const permissions = usePermissions(user);
 
-  const sections = MANAGEMENT_SECTIONS.filter((section) => section.permissionCheck(permissions));
+  const delegatedEditor = useDelegatedRegistryEditor();
+  const sections = MANAGEMENT_SECTIONS.filter((section) => section.permissionCheck(permissions) ||
+    (section.key === 'projects' && delegatedEditor.data === true));
 
   return (
     <ProtectedRoute requiredRoles={['AM', 'OE', 'PE', 'PM', 'PD', 'MD']}>
