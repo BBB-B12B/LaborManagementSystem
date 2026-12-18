@@ -36,6 +36,23 @@ router.get('/presence', async (req: Request, res: Response, next: NextFunction) 
   }
 });
 
+// GET /api/activity/stats — adoption numbers for the dashboard (GOD only)
+// Declared above GET /api/activity so the two paths stay easy to read together; Express
+// matches '/' exactly, so the order is not what keeps them apart.
+router.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = (req as AuthRequest).user;
+    if (!user || (user.roleCode as string) !== 'GOD') {
+      res.status(403).json({ success: false, error: 'Forbidden' });
+      return;
+    }
+    const data = await activityService.getUsageStats();
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/activity — login/logout history (GOD only)
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
