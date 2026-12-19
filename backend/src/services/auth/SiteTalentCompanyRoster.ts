@@ -1,7 +1,7 @@
 import { AppError } from '../../api/middleware/errorHandler';
 import { collections } from '../../config/collections';
 import { validSiteTalentProjectId } from '../projectService';
-import { querySiteTalentProjects } from './SiteTalentProjects';
+import { querySiteTalentProjects, requireSiteTalentActiveMasterProject } from './SiteTalentProjects';
 
 import { companyPortraitSummaries, companyWorkerKey } from './SiteTalentCompanyPhotos';
 
@@ -35,8 +35,9 @@ export async function readSiteTalentCompanyRoster(token: string, body: unknown) 
       !Object.prototype.hasOwnProperty.call(body, 'projectId')) throw new AppError('Invalid roster request', 400);
   const { projectId } = body as { projectId: unknown };
   if (projectId !== null && !validSiteTalentProjectId(projectId)) throw new AppError('Invalid project ID', 400);
-  const catalog = await querySiteTalentProjects(token, { visibility: 'master' });
-  const ids = selectRosterScope(projectId, catalog.projects);
+  const ids = projectId !== null && process.env.LMS_SITETALENT_EXACT_COMPANY_ROSTER_ENABLED === 'true'
+    ? [await requireSiteTalentActiveMasterProject(token, projectId)]
+    : selectRosterScope(projectId, (await querySiteTalentProjects(token, { visibility: 'master' })).projects);
   const rows: Array<DcRecord & {workerKey:string;workerRevision:string}> = [];
   for (let offset = 0; offset < ids.length; offset += 30) {
     const matches = await collections.dailyContractors
