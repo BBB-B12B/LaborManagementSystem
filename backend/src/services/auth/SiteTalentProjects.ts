@@ -6,6 +6,36 @@ import {
 import { allowWorkspaceProjectRead, workspaceReadScope } from './SiteTalentWorkspaceReadPolicy';
 import { readSiteTalentScope } from './SiteTalentIdentity';
 
+const masterCatalogReadEnabled = () =>
+  (siteTalentProjectsEnabled() || process.env.LMS_SITETALENT_PARALLEL_PROJECT_READ_ENABLED === 'true') &&
+  process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED === 'true';
+
+type MasterScope = Pick<Awaited<ReturnType<typeof readSiteTalentScope>>, 'roleId' | 'uid' | 'projectLocationIds'>;
+
+/** Trust only the freshly validated LMS scope. An MD reaches this function
+ * only after readSiteTalentScope checks the designated owner's UID. */
+function masterAssignedScope(actor: MasterScope): ReadonlySet<string> | null {
+  if (actor.roleId === 'GOD') {
+    if (!isBridgeOwner(actor.uid)) throw new AppError('Authorized LMS owner required', 403);
+    return null;
+  }
+  if (actor.roleId === 'MD') return null;
+  return new Set(actor.projectLocationIds);
+}
+
+/** One exact master-scope project lookup; this is not the legacy ids-query scope. */
+export async function requireSiteTalentActiveMasterProject(idToken: string, projectId: unknown) {
+  if (!masterCatalogReadEnabled()) throw new AppError('SiteTalent master catalog unavailable', 404);
+  if (!validSiteTalentProjectId(projectId)) throw new AppError('Invalid project ID', 400);
+  const actor = await readSiteTalentScope(idToken);
+  const assigned = masterAssignedScope(actor);
+  const denied = () => new AppError('SiteTalent project access denied', 403);
+  if (assigned && !assigned.has(projectId)) throw denied();
+  const [project] = await readSiteTalentProjectRows([projectId]);
+  if (project?.id !== projectId || project.status !== 'กำลังดำเนินการอยู่') throw denied();
+  return projectId;
+}
+
 export async function querySiteTalentProjects(idToken: string, body: unknown) {
   // Parallel read access does not opt native LMS editors into catalog write validation.
   const fullCatalog = siteTalentProjectsEnabled() || process.env.LMS_SITETALENT_PARALLEL_PROJECT_READ_ENABLED === 'true';
@@ -16,7 +46,7 @@ export async function querySiteTalentProjects(idToken: string, body: unknown) {
   const visibility = (body as { visibility?: unknown } | null)?.visibility;
   if (visibility === "master" || visibility === "master-department") {
     if (!body || Array.isArray(body) || Object.keys(body).length !== 1) throw new AppError('Invalid catalog request',400);
-    if (!fullCatalog || process.env.LMS_SITETALENT_MASTER_CATALOG_ENABLED !== 'true') {
+    if (!masterCatalogReadEnabled()) {
       throw new AppError('SiteTalent master catalog unavailable',404);
     }
     if (visibility === "master-department") {
@@ -26,15 +56,9 @@ export async function querySiteTalentProjects(idToken: string, body: unknown) {
       }
       return { projects:departmentReadOnlyRows(actor.siteTalentDepartment,await readSiteTalentMasterCatalog()) };
     }
-    if (actor.roleId === 'GOD') {
-      if (!isBridgeOwner(actor.uid)) throw new AppError('Authorized LMS owner required',403);
-      return { projects:await readSiteTalentMasterCatalog() };
-    }
-    // A designated MD has already passed the LMS owner-UID check in readSiteTalentScope.
-    // Match the native LMS MD catalog; never promote the user's native role or grant account-admin write scopes.
-    if (actor.roleId === 'MD') return { projects:await readSiteTalentMasterCatalog() };
-    const assigned=actor.projectLocationIds;
-    const unique=[...new Set(assigned)];
+    const assigned = masterAssignedScope(actor);
+    if (!assigned) return { projects:await readSiteTalentMasterCatalog() };
+    const unique=[...assigned];
     if (unique.length>200) throw new AppError('SiteTalent catalog exceeds the supported size',503);
     const projects=[];
     for(let i=0;i<unique.length;i+=100) projects.push(...await readSiteTalentProjectRows(unique.slice(i,i+100)));
