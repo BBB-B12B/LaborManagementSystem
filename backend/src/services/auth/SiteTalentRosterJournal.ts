@@ -1,0 +1,56 @@
+import { FieldValue } from 'firebase-admin/firestore';
+import type { Firestore, Transaction, DocumentReference } from 'firebase-admin/firestore';
+import { rosterChanges, type RosterInput } from './SiteTalentRosterChanges';
+
+export const rosterJournalWritesEnabled=()=>process.env.LMS_SITETALENT_ROSTER_JOURNAL_WRITES==='true';
+export function rosterJournalProjects():ReadonlySet<string> {
+  const requested=(process.env.LMS_SITETALENT_ROSTER_SYNC_PROJECTS??'').split(',').map(value=>value.trim()).filter(Boolean);
+  return new Set(requested.length<=4 && requested.every(value=>/^(?!__.*__$)[a-zA-Z0-9_-]{1,128}$/.test(value)) ? requested : []);
+}
+const ROOT='lmsPrivateSiteTalentRosterRevisions';
+export type JournalIdentityChange={id:string;kind:'upsert'|'remove'};
+
+export function journalIdentityChanges(before:RosterInput|null,after:RosterInput|null) {
+  const projects=new Map<string,JournalIdentityChange[]>();
+  for(const op of rosterChanges(before,after)){
+    const item=op.kind==='remove'?{kind:'remove' as const,id:op.id}:{kind:'upsert' as const,id:op.row.id};
+    const list=projects.get(op.projectId)??[];
+    list.push(item);
+    projects.set(op.projectId,list);
+  }
+  return [...projects].sort(([a],[b])=>a.localeCompare(b));
+}
+
+export async function stageRosterJournal(db:Firestore,tx:Transaction,before:RosterInput|null,after:RosterInput|null, projects?:ReadonlySet<string>) {
+  const targets=journalIdentityChanges(before,after).filter(([projectId])=>!projects||projects.has(projectId)).map(([projectId,items])=>({projectId,items,ref:db.collection(ROOT).doc(projectId)}));
+  if(!targets.length)return;
+  // Read all counters before staging writes (including the caller's canonical mutation).
+  const current=await tx.getAll(...targets.map(target=>target.ref));
+  targets.forEach(({projectId,items,ref},i)=>{
+    const previous=current[i].exists?current[i].get('revision'):0;
+    if(!Number.isSafeInteger(previous)||previous<0||previous>=Number.MAX_SAFE_INTEGER) throw new Error('Invalid roster revision');
+    const revision=previous+1;
+    tx.set(ref,{revision,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    // Store IDs and event kind only. A later authorized fetch obtains current fields.
+    tx.create(ref.collection('changes').doc(String(revision).padStart(16,'0')),{projectId,revision,items,at:FieldValue.serverTimestamp()});
+  });
+}
+
+/** Native write integration only. The feature is off by default and nobody reads
+ * the journal yet. No partial journal may be treated as a production cache cursor. */
+export async function commitNativeRosterChange<T>(
+  db:Firestore, ref:DocumentReference<T>, plan:(before:Record<string,unknown>|undefined)=>{after:RosterInput|null;write:(tx:Transaction)=>void;changed:boolean},
+){
+  const raw=ref.withConverter(null);
+  return db.runTransaction(async tx=>{
+    const before=await tx.get(raw);
+    const prior=before.data();
+    const edit=plan(prior);
+    if(!edit.changed)return false;
+    // The converter falls back from projectLocationId to legacy projectLocationIds.
+    // The canonical SiteTalent query uses the raw singular field, so plan using it.
+    await stageRosterJournal(db,tx,prior?{...prior,id:ref.id}:null,edit.after,rosterJournalProjects());
+    edit.write(tx);
+    return true;
+  });
+}

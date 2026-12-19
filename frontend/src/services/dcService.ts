@@ -104,6 +104,7 @@ export interface DCImportSummary {
   imported: number;
   skipped: number;
   errors: DCImportError[];
+  warnings?: DCImportError[];
 }
 
 /**
