@@ -391,6 +391,7 @@ router.post(
         imported: 0,
         skipped: 0,
         errors: [] as Array<{ row: number; employeeId?: string; message: string }>,
+        warnings: [] as Array<{ row: number; employeeId: string; message: string }>,
       };
 
       // --- Fetch Projects for Mapping ---
@@ -428,30 +429,18 @@ router.post(
         normalizedHeaders.includes(normalizeKey(key))
       );
 
-      // Create lookup function
-      const resolveProjectLocationId = (rawName: string): string | null => {
-        if (!rawName) return null;
-        const trimmed = rawName.trim().toLowerCase();
-
-        // Try to find exact match first
-        let found = allProjects.find(
-          (p) =>
-            (p.department || '').toLowerCase() === trimmed ||
-            (p.projectName || '').toLowerCase() === trimmed ||
-            (p.code || '').toLowerCase() === trimmed ||
-            (p.projectCode || '').toLowerCase() === trimmed
-        );
-
-        // Try partial match if exact match fails
-        if (!found) {
-          found = allProjects.find(
-            (p) =>
-              (p.department || '').toLowerCase().includes(trimmed) ||
-              (p.projectName || '').toLowerCase().includes(trimmed)
-          );
-        }
-
-        return found ? found.id : null;
+      const projectKey = (raw: string | undefined | null) => (raw ?? '').trim().toLowerCase();
+      const resolveProjectLocationId = (rawName: string): { id?: string; ambiguous?: boolean } => {
+        const exact = projectKey(rawName);
+        const byId = allProjects.filter(project => projectKey(project.id) === exact);
+        const byCode = allProjects.filter(project => [project.code, project.projectCode]
+          .some(value => projectKey(value) === exact));
+        const byName = allProjects.filter(project => projectKey(project.projectName) === exact);
+        const byDepartment = allProjects.filter(project => projectKey(project.department) === exact);
+        const matches = [byId, byCode, byName, byDepartment].find(group => group.length) ?? [];
+        const ids = [...new Set(matches.map((project) => project.id))];
+        if (ids.length > 1) return { ambiguous: true };
+        return ids.length ? { id: ids[0] } : {};
       };
 
       const BATCH_SIZE = 15;
@@ -481,28 +470,51 @@ router.post(
             const skillId = positionName;
 
             const dateOfBirth = toDate(getValue(row, 'วันเกิด(วว/ดด/ปปปป)') || getValue(row, 'วันเกิด(ปปปป-ดด-วว)'));
-            const projectIdsRaw =
-              getValue(row, 'หน่วยงาน') || getValue(row, 'รหัสโครงการ(คั่นด้วยคอมมา)');
-            let mappedProjectLocationId = '';
+            const siteInputs = [
+              getValue(row, 'รหัสโครงการ'),
+              getValue(row, 'รหัสโครงการ(คั่นด้วยคอมมา)'),
+              getValue(row, 'หน่วยงาน'),
+            ].filter(Boolean);
+            const projectIdsRaw = siteInputs[0];
+            if (siteInputs.some(raw => /[|,]/.test(raw))) {
+              summary.skipped += 1;
+              summary.errors.push({ row: rowNumber, employeeId, message: 'ระบุเพียงหนึ่งโครงการต่อแถว' });
+              return;
+            }
+            if (siteInputs.length > 1) {
+              const siteIds = siteInputs.map(raw => resolveProjectLocationId(raw).id);
+              if (siteIds.some(id => !id || id !== siteIds[0])) {
+                summary.skipped += 1;
+                summary.errors.push({ row: rowNumber, employeeId, message: 'ข้อมูลโครงการหรือหน่วยงานในแถวไม่ตรงกัน กรุณาระบุรหัสโครงการเดียว' });
+                return;
+              }
+            }
+            let mappedProjectLocationId: string | undefined;
             if (projectIdsRaw) {
               const rawId = toProjectId(projectIdsRaw);
-              const resolvedId = resolveProjectLocationId(rawId);
-              if (resolvedId) {
-                mappedProjectLocationId = resolvedId;
+              const resolved = resolveProjectLocationId(rawId);
+              if (resolved.id) {
+                mappedProjectLocationId = resolved.id;
               } else {
                 console.warn(`[CSV Import] Row ${rowNumber} project not found: ${rawId}`);
                 summary.skipped += 1;
                 summary.errors.push({
                   row: rowNumber,
                   employeeId: employeeId || undefined,
-                  message: `ไม่พบชื่อโครงการ/หน่วยงาน "${rawId}" ในระบบ กรุณาตรวจสอบและแก้ไขให้ถูกต้อง`,
+                  message: resolved.ambiguous ? "สังกัดตรงกับหลายโครงการ กรุณาระบุรหัสโครงการให้ชัดเจน" : `ไม่พบชื่อโครงการ/หน่วยงาน "${rawId}" ในระบบ กรุณาตรวจสอบและแก้ไขให้ถูกต้อง`,
                 });
                 return; // equivalent to continue
               }
             }
 
             const startDate = toDate(getValue(row, 'วันเริ่มงาน(วว/ดด/ปปปป)') || getValue(row, 'วันเริ่มงาน(ปปปป-ดด-วว)'));
-            const isActive = toBoolean(getValue(row, 'สถานะใช้งาน(TRUE/FALSE)'));
+            const rawActive = getValue(row, 'สถานะใช้งาน(TRUE/FALSE)');
+            if (rawActive && !/^(true|false|1|0|yes|no)$/i.test(rawActive.trim())) {
+              summary.skipped += 1;
+              summary.errors.push({ row: rowNumber, employeeId, message: 'สถานะใช้งานไม่ถูกต้อง กรุณาใช้ TRUE หรือ FALSE' });
+              return;
+            }
+            const isActive = rawActive ? toBoolean(rawActive) : undefined;
 
             const dailyWageRate = toNumber(
               getValue(row, 'ค่าแรง/วัน') || getValue(row, 'ค่าแรงต่อวัน(บาท)')
@@ -613,30 +625,39 @@ router.post(
 
               // Upsert compensation details conditionally if financial headers exist or it's a new contractor
               if (hasFinancialHeaders || !existingDC) {
-                await dailyContractorService.upsertCompensationDetails(
-                  contractorId,
-                  {
-                    income: {
-                      dailyWageRate,
-                      professionalRate,
-                      phoneAllowancePerPeriod: phoneAllowance,
-                      allowance,
-                      mouDeductionRate,
-                      otherIncome,
+                try {
+                  await dailyContractorService.upsertCompensationDetails(
+                    contractorId,
+                    {
+                      income: {
+                        dailyWageRate,
+                        professionalRate,
+                        phoneAllowancePerPeriod: phoneAllowance,
+                        allowance,
+                        mouDeductionRate,
+                        otherIncome,
+                      },
+                      expense: {
+                        accommodationCostPerPeriod: accommodationCost,
+                        followerCount,
+                        refrigeratorCostPerPeriod: refrigeratorCost,
+                        soundSystemCostPerPeriod: soundSystemCost,
+                        tvCostPerPeriod: tvCost,
+                        washingMachineCostPerPeriod: washingMachineCost,
+                        portableAcCostPerPeriod: portableAcCost,
+                        otherDeduction,
+                      },
                     },
-                    expense: {
-                      accommodationCostPerPeriod: accommodationCost,
-                      followerCount,
-                      refrigeratorCostPerPeriod: refrigeratorCost,
-                      soundSystemCostPerPeriod: soundSystemCost,
-                      tvCostPerPeriod: tvCost,
-                      washingMachineCostPerPeriod: washingMachineCost,
-                      portableAcCostPerPeriod: portableAcCost,
-                      otherDeduction,
-                    },
-                  },
-                  'import-csv'
-                );
+                    'import-csv'
+                  );
+                } catch (error) {
+                  logger.error('Roster imported but compensation needs review', { rowNumber, error });
+                  summary.warnings.push({
+                    row: rowNumber,
+                    employeeId,
+                    message: 'บันทึกทะเบียนแล้ว แต่บันทึกข้อมูลค่าตอบแทนไม่ครบ กรุณาตรวจสอบก่อนนำเข้าซ้ำ',
+                  });
+                }
               }
               console.timeEnd(`[CSV Import] Row ${rowNumber} DB Ops`);
 

@@ -17,6 +17,7 @@ import { acceptsSiteTalentWorkload, COMPANY_PHOTOS_AUDIENCE } from '../../servic
 import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
 import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
 import { readSiteTalentCompanyRoster } from '../../services/auth/SiteTalentCompanyRoster';
+import { readSiteTalentCompanyRosterSync } from '../../services/auth/SiteTalentCompanyRosterSync';
 import { querySiteTalentProjects } from '../../services/auth/SiteTalentProjects';
 import { activityService } from '../../services/activity/ActivityService';
 
@@ -49,6 +50,12 @@ router.post('/sitetalent/projects/query', async (req, res) => {
 router.post('/sitetalent/company-roster/query', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   try { return res.json({ success: true, data: await readSiteTalentCompanyRoster(bearer(req), req.body) }); }
+  catch (error) { return siteTalentError(res, error); }
+});
+// Cursor-based roster is separately gated and must retain the exact scope.
+router.post('/sitetalent/company-roster/sync', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try { return res.json({ success: true, data: await readSiteTalentCompanyRosterSync(bearer(req), req.body) }); }
   catch (error) { return siteTalentError(res, error); }
 });
 // Both the SiteTalent runtime identity and the individual LMS session must be valid.

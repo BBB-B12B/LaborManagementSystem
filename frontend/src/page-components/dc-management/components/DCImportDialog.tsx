@@ -30,12 +30,7 @@ import { FileUpload } from '@/components/forms/FileUpload';
 import { api } from '@/services/api/client';
 import type { DCImportSummary } from '@/services/dcService';
 
-interface ProjectOption {
-  id: string;
-  name: string;
-  code: string;
-  department: string;
-}
+import { findImportProject, importColumn, importProjectRaw, prepareImportProjectRows, type ProjectOption } from './dcImportProject';
 
 function splitCsvLine(line: string): string[] {
   const cells: string[] = [];
@@ -74,9 +69,6 @@ function toCsvFile(headers: string[], rows: string[][]): File {
   return new File([txt], 'dc-import.csv', { type: 'text/csv' });
 }
 
-// หน่วยงาน is at index 3 in the DC CSV template
-const COL_DEPT = 3;
-
 export interface DCImportDialogProps {
   open: boolean;
   onClose: () => void;
@@ -99,7 +91,9 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
   const [fileUploadKey, setFileUploadKey] = useState(0);
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
   const [csvRows, setCsvRows] = useState<string[][]>([]);
-  const [unitValues, setUnitValues] = useState<string[]>([]); // หน่วยงาน per row
+  const [projectSelections, setProjectSelections] = useState<Record<number, string>>({});
+  const hasWarnings = Boolean(result?.warnings?.length);
+  const reviewResult = hasWarnings || Boolean(result?.errors.length);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
   const prevLoading = useRef(isLoading);
@@ -110,6 +104,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
       setSelectedFile(null);
       setCsvHeaders([]);
       setCsvRows([]);
+      setProjectSelections({});
     }
   }, [open]);
 
@@ -134,10 +129,10 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
   // After import completes while on preview step → close dialog
   useEffect(() => {
     if (prevLoading.current && !isLoading && step === 'preview') {
-      if (result || errorMessage) onClose();
+      if ((result && !reviewResult) || errorMessage) onClose();
     }
     prevLoading.current = isLoading;
-  }, [isLoading, result, errorMessage, step, onClose]);
+  }, [isLoading, result, errorMessage, step, onClose, reviewResult]);
 
   const handleFileSelect = async (file: File) => {
     setSelectedFile(file);
@@ -161,7 +156,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
         if (dataRows.length === 0) return;
         setCsvHeaders(headers);
         setCsvRows(dataRows);
-        setUnitValues(dataRows.map(r => r[COL_DEPT] ?? ''));
+        setProjectSelections({});
         setStep('preview');
       } catch { /* fallback: submit directly */ }
       return;
@@ -172,7 +167,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
       if (rows.length === 0) return;
       setCsvHeaders(headers);
       setCsvRows(rows);
-      setUnitValues(rows.map(r => r[COL_DEPT] ?? ''));
+      setProjectSelections({});
       setStep('preview');
     }).catch(() => {});
   };
@@ -184,12 +179,11 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
   };
 
   const handleConfirm = () => {
-    const finalRows = csvRows.map((row, i) => {
-      const r = [...row];
-      r[COL_DEPT] = unitValues[i] ?? '';
-      return r;
-    });
-    onImport(toCsvFile(csvHeaders, finalRows));
+    const choices = Object.fromEntries(Object.entries(projectSelections).map(([row, value]) =>
+      [row, findImportProject(value, projects)?.id ?? value]
+    ));
+    const input = prepareImportProjectRows(csvHeaders, csvRows, choices);
+    onImport(toCsvFile(input.headers, input.rows));
   };
 
   const handleDirectSubmit = () => {
@@ -197,6 +191,12 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
   };
 
   const hasResult = Boolean(result);
+  const tableCols = {
+    name: importColumn(csvHeaders, 'EmployeeName', 'ชื่อ-นามสกุล'),
+    employeeId: importColumn(csvHeaders, 'รหัสพนักงาน'),
+    position: importColumn(csvHeaders, 'ตำแหน่ง'),
+    startDate: importColumn(csvHeaders, 'วันเริ่มงาน(วว/ดด/ปปปป)', 'วันเริ่มงาน(ปปปป-ดด-วว)'),
+  };
 
   // Build project label for display: show name + code if available
   const projectLabel = (p: ProjectOption) =>
@@ -211,6 +211,22 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
       </DialogTitle>
 
       <DialogContent dividers>
+        {!!result?.errors.length && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            ข้าม {result.skipped} รายการ โดยไม่ได้บันทึกทะเบียนในแถวเหล่านี้
+            <ul>{result.errors.map(issue => (
+              <li key={issue.row}>แถว {issue.row}: {issue.message}</li>
+            ))}</ul>
+          </Alert>
+        )}
+        {hasWarnings && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            บันทึกทะเบียนแล้ว {result?.imported} รายการ แต่มีข้อมูลค่าตอบแทนที่ต้องตรวจ
+            <ul>{result?.warnings?.map(warning => (
+              <li key={warning.row}>แถว {warning.row}: {warning.message}</li>
+            ))}</ul>
+          </Alert>
+        )}
         {step === 'upload' ? (
           <>
             <Box sx={{ mb: 2 }}>
@@ -237,7 +253,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
         ) : (
           <>
             <Alert severity="info" sx={{ mb: 2 }}>
-              เลือก <strong>หน่วยงาน/โครงการ</strong> จาก dropdown — ระบบจะจับคู่ให้ถูกต้อง
+              เลือก <strong>โครงการ</strong> จากรายการหากสังกัดมีหลายโครงการ ค่าในไฟล์จะไม่ถูกเปลี่ยนถ้าไม่ได้เลือกหรือกรอกใหม่
             </Alert>
             {loadingProjects && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -263,9 +279,9 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
                   {csvRows.map((row, i) => (
                     <TableRow key={i} hover>
                       <TableCell>{i + 1}</TableCell>
-                      <TableCell>{row[0]}</TableCell>
-                      <TableCell>{row[1]}</TableCell>
-                      <TableCell>{row[2]}</TableCell>
+                      <TableCell>{row[tableCols.name]}</TableCell>
+                      <TableCell>{row[tableCols.employeeId]}</TableCell>
+                      <TableCell>{row[tableCols.position]}</TableCell>
                       <TableCell>
                         <Autocomplete<ProjectOption, false, false, true>
                           freeSolo
@@ -273,19 +289,17 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
                           options={projects}
                           getOptionLabel={p => (typeof p === 'string' ? p : projectLabel(p))}
                           value={
-                            projects.find(p =>
-                              p.name === unitValues[i] ||
-                              p.code === unitValues[i] ||
-                              p.department === unitValues[i]
-                            ) ?? unitValues[i] ?? ''
+                            Object.prototype.hasOwnProperty.call(projectSelections, i)
+                              ? projects.find(p => p.id === projectSelections[i]) ?? projectSelections[i]
+                              : findImportProject(importProjectRaw(csvHeaders, row), projects) ?? importProjectRaw(csvHeaders, row)
                           }
                           onChange={(_, val) => {
-                            const v = typeof val === 'string' ? val : val ? val.name : '';
-                            setUnitValues(prev => prev.map((u, j) => (j === i ? v : u)));
+                            const v = typeof val === 'string' ? val : val?.id ?? '';
+                            setProjectSelections(prev => ({...prev, [i]: v}));
                           }}
                           onInputChange={(_, val, reason) => {
-                            if (reason === 'reset') return;
-                            setUnitValues(prev => prev.map((u, j) => (j === i ? val : u)));
+                            if (reason !== 'input') return;
+                            setProjectSelections(prev => ({...prev, [i]: val}));
                           }}
                           isOptionEqualToValue={(a, b) =>
                             typeof a !== 'string' && typeof b !== 'string' && a.id === b.id
@@ -306,7 +320,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
                           sx={{ minWidth: 260 }}
                         />
                       </TableCell>
-                      <TableCell>{row[5]}</TableCell>
+                      <TableCell>{row[tableCols.startDate]}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -317,7 +331,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
       </DialogContent>
 
       <DialogActions sx={{ p: 3, pt: 1, justifyContent: 'flex-end', gap: 2 }}>
-        {step === 'preview' && (
+        {step === 'preview' && !reviewResult && (
           <Button
             onClick={handleBack}
             variant="outlined"
@@ -334,7 +348,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
           disabled={isLoading}
           sx={{ borderRadius: '10px', px: 3 }}
         >
-          ยกเลิก
+          {reviewResult ? 'ปิด' : 'ยกเลิก'}
         </Button>
         {step === 'upload' && selectedFile && (
           <Button
@@ -346,7 +360,7 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
             ส่งตรง (ไม่ตรวจ)
           </Button>
         )}
-        {step === 'preview' && (
+        {step === 'preview' && !reviewResult && (
           <Button
             variant="contained"
             color="success"
