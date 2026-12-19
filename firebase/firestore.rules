@@ -66,12 +66,21 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Daily Contractors collection
+    // Live Ramintra roster writes use the native LMS server path.
+    function pilotRosterProject(projectId) {
+      return projectId in ['P003'];
+    }
     match /dailyContractors/{contractorId} {
       allow read: if isAuthenticated();
-      allow create: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']);
-      allow update: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']);
-      allow delete: if isAdmin();
+      allow create: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']) &&
+                    !pilotRosterProject(request.resource.data.get('projectLocationId', ''));
+      allow update: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']) &&
+                    !pilotRosterProject(resource.data.get('projectLocationId', '')) &&
+                    !pilotRosterProject(request.resource.data.get('projectLocationId', ''));
+      allow delete: if isAdmin() && !pilotRosterProject(resource.data.get('projectLocationId', ''));
+    }
+    match /lmsPrivateSiteTalentRosterRevisions/{document=**} {
+      allow read, write: if false;
     }
 
     // Skills collection
