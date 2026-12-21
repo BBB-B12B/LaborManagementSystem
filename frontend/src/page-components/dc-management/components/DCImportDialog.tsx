@@ -254,6 +254,9 @@ export const DCImportDialog: React.FC<DCImportDialogProps> = ({
           <>
             <Alert severity="info" sx={{ mb: 2 }}>
               เลือก <strong>โครงการ</strong> จากรายการหากสังกัดมีหลายโครงการ ค่าในไฟล์จะไม่ถูกเปลี่ยนถ้าไม่ได้เลือกหรือกรอกใหม่
+              {process.env.NEXT_PUBLIC_SITETALENT_COMPANY_TRANSFER_LINK === 'true' && (
+                <span> หากจะย้ายคนเดิมไปโครงการอื่น <a href="https://sitetalent--sitetalent-b9bb5.asia-southeast1.hosted.app/company-transfers" target="_blank" rel="noopener noreferrer">ให้ทำใบโอนใน SiteTalent</a> แถวที่เกี่ยวข้องกับโครงการนำร่องจะไม่ย้ายจากไฟล์</span>
+              )}
             </Alert>
             {loadingProjects && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>

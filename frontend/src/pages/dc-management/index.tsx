@@ -518,6 +518,12 @@ export default function DCManagementPage() {
       'เกิดข้อผิดพลาดในการนำเข้าข้อมูลแรงงาน'
     : null;
 
+  // Open from a direct gesture. The destination verifies the current session and
+  // scope independently. No employee identifier or login data crosses the URL.
+  const transferUrl = new URL('https://sitetalent--sitetalent-b9bb5.asia-southeast1.hosted.app/company-transfers');
+  if (/^(?!__.*__$)[A-Za-z0-9_-]{1,128}$/.test(filters.projectLocationId || '')){
+    transferUrl.searchParams.set('project', filters.projectLocationId!);
+  }
   const pageContent = (
     <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
       {/* Header */}
@@ -532,7 +538,11 @@ export default function DCManagementPage() {
         <Typography variant="h4" component="h1">
           จัดการแรงงานรายวัน (DC)
         </Typography>
-        <Box sx={{ display: 'flex', gap: 1.5 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
+          {process.env.NEXT_PUBLIC_SITETALENT_COMPANY_TRANSFER_LINK === 'true' && <>
+            <Button component="a" variant="outlined" href={transferUrl.href} target="_blank" rel="noopener noreferrer">ย้ายโครงการใน SiteTalent</Button>
+            <Button component="a" size="small" href={transferUrl.href} rel="noreferrer">เปิดในแท็บนี้</Button>
+          </>}
           <Button
             variant="outlined"
             color="primary"

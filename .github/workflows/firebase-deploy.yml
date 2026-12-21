@@ -27,7 +27,7 @@ jobs:
       - name: Install and Build Frontend
         run: |
           npm --prefix frontend install --legacy-peer-deps
-          npm --prefix frontend run build
+          NEXT_PUBLIC_SITETALENT_COMPANY_TRANSFER_LINK=true npm --prefix frontend run build
 
       # 3. Deploy ไปยัง Firebase (Hosting จาก frontend/out/, Functions, Rules)
       # NOTE: deploy functions BY NAME so a full `deploy` does not try to prune
