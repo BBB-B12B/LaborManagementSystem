@@ -9,8 +9,8 @@ function setup() {
   const [one,two] = members.map(w=>row(COMPANY_RECORDS,w.docId));
   for (const [i,k] of [one,two].entries()) db.set(k,{employeeId:members[i].employeeId,projectLocationId:"A",
     department:"OLD",isActive:true,dailyWageRate:501+i,passwordHash:"not-a-real-secret"});
-  db.set("projectLocations/A",{isActive:true,status:"active",department:"OLD"});
-  db.set("projectLocations/B",{isActive:true,status:"active",department:"NEW"});
+  db.set("Project/A",{isActive:true,status:"กำลังดำเนินการอยู่",department:"OLD"});
+  db.set("Project/B",{isActive:true,status:"กำลังดำเนินการอยู่",department:"NEW"});
   let queue: Promise<unknown> = Promise.resolve();
   const run: SharedRun = fn => {
     const result = queue.then(async()=>{
@@ -20,13 +20,16 @@ function setup() {
         put:(c,i,value)=>{ copy.set(row(c,i),value); },
         patch:(c,i,value)=>{ copy.set(row(c,i),{...copy.get(row(c,i)),...value}); },
         remove:(c,i)=>{ copy.delete(row(c,i)); },
+        assertStillAuthorized:async()=>{},
+        assertNoPendingCompanyPhoto:async(id)=>{if(copy.has(row("pending",id)))throw new TransferConflict("CONFLICT");},
+        stageRosterChanges:async changes=>{copy.set("test/changes",{changes});},
       });
       db.clear(); copy.forEach((v,k)=>db.set(k,v)); return result;
     });
     queue = result.catch(()=>{}); return result;
   };
   const person = (k:string) => db.get(k) as {projectLocationId:string; department:string; dailyWageRate:number};
-  return {db,run,one,two,person,req:{orderId:"test-1",source:"A",destination:"B",members}};
+  return {db,run,one,two,person,req:{orderId:"test-1",source:"A",destination:"B",reason:"synthetic test",members}};
 }
 const a = {id:"ADMIN-A",allowedLmsSites:["A"]}, b = {id:"ADMIN-B",allowedLmsSites:["B"]};
 const reason = (code:string) => (e:unknown) => e instanceof TransferConflict && e.code===code;
@@ -37,7 +40,7 @@ test("same LMS record: pending stays at source, destination acceptance updates t
   assert.equal(person(one).projectLocationId,"A");
   await assert.rejects(decideTransfer(run,a,req.orderId,"ACCEPT"),reason("FORBIDDEN"));
   const receipts=await Promise.allSettled([decideTransfer(run,b,req.orderId,"ACCEPT"),decideTransfer(run,b,req.orderId,"ACCEPT")]);
-  assert.equal(receipts.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(receipts.filter(r=>r.status==="fulfilled").length,2);
   for(const k of [one,two]) { assert.equal(person(k).projectLocationId,"B"); assert.equal(person(k).department,"NEW"); }
   assert.equal(person(one).dailyWageRate,501);
   assert.equal(Object.keys(db.get(one)!).includes("passwordHash"),true);
@@ -59,7 +62,35 @@ test("external site change or disabled destination blocks accept without partial
   await assert.rejects(decideTransfer(run,b,req.orderId,"ACCEPT"),reason("CONFLICT"));
   assert.equal(person(one).projectLocationId,"A");
   assert.equal(person(two).projectLocationId,"C");
-  db.set("projectLocations/B",{isActive:false,status:"active",department:"NEW"});
+  db.set("Project/B",{isActive:false,status:"กำลังดำเนินการอยู่",department:"NEW"});
   await assert.rejects(decideTransfer(run,b,req.orderId,"ACCEPT"),reason("CONFLICT"));
   assert.equal(person(one).projectLocationId,"A");
+});
+
+test("launch has no write, repeated request and receipt keep the first outcome, pending photo prevents a move",async()=>{
+  const {db,run,one,person,req}=setup();
+  assert.equal(db.has(`${TRANSFER_ORDERS}/${req.orderId}`),false);
+  await requestTransfer(run,a,req);
+  assert.deepEqual(await requestTransfer(run,a,req),{status:"PENDING"});
+  db.set("pending/"+req.members[0].docId,{});
+  await assert.rejects(decideTransfer(run,b,req.orderId,"ACCEPT"),reason("CONFLICT"));
+  assert.equal(person(one).projectLocationId,"A");
+  assert.equal(db.has("test/changes"),false);
+  db.delete("pending/"+req.members[0].docId);
+  assert.deepEqual(await decideTransfer(run,b,req.orderId,"ACCEPT"),{status:"ACCEPTED"});
+  const written=db.get("test/changes");
+  assert.deepEqual(await decideTransfer(run,b,req.orderId,"ACCEPT"),{status:"ACCEPTED"});
+  assert.deepEqual(db.get("test/changes"),written);
+  await assert.rejects(decideTransfer(run,b,req.orderId,"REJECT"),reason("CONFLICT"));
+});
+
+test("only source may cancel; cancellation frees reservation and never moves the worker",async()=>{
+  const {db,run,one,person,req}=setup();
+  await requestTransfer(run,a,req);
+  await assert.rejects(decideTransfer(run,b,req.orderId,"CANCEL"),reason("FORBIDDEN"));
+  assert.deepEqual(await decideTransfer(run,a,req.orderId,"CANCEL"),{status:"CANCELLED"});
+  assert.deepEqual(await decideTransfer(run,a,req.orderId,"CANCEL"),{status:"CANCELLED"});
+  assert.equal(person(one).projectLocationId,"A");
+  assert.equal(db.has("test/changes"),false);
+  await requestTransfer(run,a,{...req,orderId:"new-order-after-cancellation"});
 });

@@ -22,17 +22,33 @@ export function journalIdentityChanges(before:RosterInput|null,after:RosterInput
 }
 
 export async function stageRosterJournal(db:Firestore,tx:Transaction,before:RosterInput|null,after:RosterInput|null, projects?:ReadonlySet<string>) {
-  const targets=journalIdentityChanges(before,after).filter(([projectId])=>!projects||projects.has(projectId)).map(([projectId,items])=>({projectId,items,ref:db.collection(ROOT).doc(projectId)}));
+  return stageRosterJournalBatch(db,tx,[{before,after}],projects);
+}
+
+/** One or two IDs per event preserves the deployed delta reader contract. */
+export async function stageRosterJournalBatch(db:Firestore,tx:Transaction,changes:readonly {
+  before:RosterInput|null;after:RosterInput|null;
+}[],projects?:ReadonlySet<string>) {
+  const grouped=new Map<string,JournalIdentityChange[]>();
+  for(const {before,after} of changes) for(const [id,items] of journalIdentityChanges(before,after)){
+    if(projects&&!projects.has(id))continue;
+    const list=grouped.get(id)??[];
+    list.push(...items);
+    grouped.set(id,list);
+  }
+  const targets=[...grouped].map(([projectId,items])=>({projectId,items,ref:db.collection(ROOT).doc(projectId)}));
   if(!targets.length)return;
-  // Read all counters before staging writes (including the caller's canonical mutation).
   const current=await tx.getAll(...targets.map(target=>target.ref));
   targets.forEach(({projectId,items,ref},i)=>{
     const previous=current[i].exists?current[i].get('revision'):0;
-    if(!Number.isSafeInteger(previous)||previous<0||previous>=Number.MAX_SAFE_INTEGER) throw new Error('Invalid roster revision');
-    const revision=previous+1;
-    tx.set(ref,{revision,updatedAt:FieldValue.serverTimestamp()},{merge:true});
-    // Store IDs and event kind only. A later authorized fetch obtains current fields.
-    tx.create(ref.collection('changes').doc(String(revision).padStart(16,'0')),{projectId,revision,items,at:FieldValue.serverTimestamp()});
+    const count=Math.ceil(items.length/2);
+    if(!Number.isSafeInteger(previous)||previous<0||previous>Number.MAX_SAFE_INTEGER-count) throw new Error('Invalid roster revision');
+    tx.set(ref,{revision:previous+count,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    for(let cursor=0;cursor<items.length;cursor+=2){
+      const revision=previous+1+cursor/2;
+      tx.create(ref.collection('changes').doc(String(revision).padStart(16,'0')),
+        {projectId,revision,items:items.slice(cursor,cursor+2),at:FieldValue.serverTimestamp()});
+    }
   });
 }
 
@@ -40,6 +56,7 @@ export async function stageRosterJournal(db:Firestore,tx:Transaction,before:Rost
  * the journal yet. No partial journal may be treated as a production cache cursor. */
 export async function commitNativeRosterChange<T>(
   db:Firestore, ref:DocumentReference<T>, plan:(before:Record<string,unknown>|undefined)=>{after:RosterInput|null;write:(tx:Transaction)=>void;changed:boolean},
+  journal=true,
 ){
   const raw=ref.withConverter(null);
   return db.runTransaction(async tx=>{
@@ -49,7 +66,7 @@ export async function commitNativeRosterChange<T>(
     if(!edit.changed)return false;
     // The converter falls back from projectLocationId to legacy projectLocationIds.
     // The canonical SiteTalent query uses the raw singular field, so plan using it.
-    await stageRosterJournal(db,tx,prior?{...prior,id:ref.id}:null,edit.after,rosterJournalProjects());
+    if(journal)await stageRosterJournal(db,tx,prior?{...prior,id:ref.id}:null,edit.after,rosterJournalProjects());
     edit.write(tx);
     return true;
   });

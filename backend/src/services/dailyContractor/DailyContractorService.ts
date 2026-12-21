@@ -1,3 +1,4 @@
+import { companyTransferPilotProjects,touchesCompanyTransferPilot } from '../siteTalent/companyTransferPilot';
 /**
  * DailyContractorService
  * บริการจัดการแรงงานรายวัน (DC)
@@ -312,12 +313,18 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
       // Remove password from update data (we use passwordHash)
       delete (updateData as any).password;
 
-      const dc = !rosterJournalWritesEnabled()?await this.update(id, updateData):await (async()=>{
+      const journal=rosterJournalWritesEnabled();
+      const transfers=companyTransferPilotProjects();
+      const dc = !journal&&!transfers.size?await this.update(id, updateData):await (async()=>{
         const ref=this.collection.doc(id);
         const changed=await commitNativeRosterChange(db,ref,before=>{
           if(!before)return {after:null,changed:false,write:()=>{}};
+          if(touchesCompanyTransferPilot(transfers,before.projectLocationId,updateData.projectLocationId)&&typeof before.projectLocationId==='string'&&before.projectLocationId.trim()&&
+             updateData.projectLocationId!==undefined&&before.projectLocationId!==updateData.projectLocationId){
+            throw new AppError('ย้ายโครงการแรงงานเดิมผ่าน SiteTalent ก่อนบันทึก',409);
+          }
           return {after:{...before,...updateData,id},changed:true,write:tx=>tx.update(ref,updateData)};
-        });
+        },journal);
         return changed?(await ref.get()).data()??null:null;
       })();
       if (dc) {
