@@ -35,6 +35,18 @@ app.use(
 );
 
 // Body parsing
+// Blind intake needs a strict small body *before* the general 10 MB parser.
+const inboxJson=express.json({limit:'4kb',strict:true});
+app.post('/api/auth/sitetalent/company-assessment-inbox',(req,res,next)=>{
+  if(!req.is('application/json'))return res.status(415).json({success:false});
+  return inboxJson(req,res,(error?:unknown)=>{
+    if(error){
+      res.status((error as {status?:number}).status===413?413:400).json({success:false});
+      return;
+    }
+    next();
+  });
+});
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());

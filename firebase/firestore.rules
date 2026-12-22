@@ -70,8 +70,19 @@ service cloud.firestore {
     match /dailyContractors/{contractorId} {
       allow read: if isAuthenticated();
       allow create: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']);
-      allow update: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']);
-      allow delete: if isAdmin();
+      // This marker is written only by the LMS server alongside a pending
+      // company assessment. Reads of the marker remain private to the server/Rules.
+      function hasPendingCompanyAssessment() {
+        return exists(/databases/$(database)/documents/lmsPrivateSiteTalentCompanyAssessmentGuards/$(contractorId));
+      }
+      function reducesRosterAssignment() {
+        return request.resource.data.get('projectLocationId', '') != resource.data.get('projectLocationId', '') ||
+          (resource.data.get('isActive', true) != false && request.resource.data.get('isActive', true) == false) ||
+          (resource.data.get('isDeleted', false) != true && request.resource.data.get('isDeleted', false) == true);
+      }
+      allow update: if hasAnyRole(['Admin', 'FM', 'SE', 'PM']) &&
+        (!reducesRosterAssignment() || !hasPendingCompanyAssessment());
+      allow delete: if isAdmin() && !hasPendingCompanyAssessment();
     }
 
     // Skills collection

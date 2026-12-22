@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import type { Firestore, Transaction, DocumentReference } from 'firebase-admin/firestore';
 import { rosterChanges, type RosterInput } from './SiteTalentRosterChanges';
+import { guardRosterAssessmentChange } from '../siteTalent/companyAssessment';
 
 export const rosterJournalWritesEnabled=()=>process.env.LMS_SITETALENT_ROSTER_JOURNAL_WRITES==='true';
 export function rosterJournalProjects():ReadonlySet<string> {
@@ -64,6 +65,9 @@ export async function commitNativeRosterChange<T>(
     const prior=before.data();
     const edit=plan(prior);
     if(!edit.changed)return false;
+    // Same transaction as the native edit/import/archive, so a concurrent
+    // company proposal cannot be stranded by an assignment or status change.
+    await guardRosterAssessmentChange(db,tx,before,edit.after);
     // The converter falls back from projectLocationId to legacy projectLocationIds.
     // The canonical SiteTalent query uses the raw singular field, so plan using it.
     if(journal)await stageRosterJournal(db,tx,prior?{...prior,id:ref.id}:null,edit.after,rosterJournalProjects());

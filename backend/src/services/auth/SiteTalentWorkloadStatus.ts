@@ -3,6 +3,8 @@ import { OAuth2Client } from 'google-auth-library';
 export const STATUS_AUDIENCE = 'https://lms-backend-515109143375.asia-southeast1.run.app/api/auth/sitetalent/project-active';
 export const COMPANY_PHOTOS_AUDIENCE = 'https://lms-backend-515109143375.asia-southeast1.run.app/api/auth/sitetalent/company-photos';
 export const COMPANY_TRANSFERS_AUDIENCE = "https://lms-backend-515109143375.asia-southeast1.run.app/api/auth/sitetalent/company-transfers";
+export const COMPANY_ASSESSMENTS_AUDIENCE = "https://lms-backend-515109143375.asia-southeast1.run.app/api/auth/sitetalent/company-assessments";
+export const COMPANY_ASSESSMENT_INBOX_AUDIENCE = "https://lms-backend-515109143375.asia-southeast1.run.app/api/auth/sitetalent/company-assessment-inbox";
 const client = new OAuth2Client();
 type ClaimVerifier = (idToken:string, audience:string) => Promise<string | undefined>;
 const googleSubject:ClaimVerifier = async (idToken, audience) =>
