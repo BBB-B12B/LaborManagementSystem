@@ -13,7 +13,9 @@ import { AppError } from '../middleware/errorHandler';
 import { rateLimit } from 'express-rate-limit';
 import { grantSiteTalentProjects, issueSiteTalentInvitation, readSiteTalentScope, redeemSiteTalentInvitation, siteTalentRegistrationEnabled } from '../../services/auth/SiteTalentIdentity';
 import { COMPANY_PHOTO_PATH, companyPhotos } from '../../services/auth/SiteTalentCompanyPhotos';
-import { acceptsSiteTalentWorkload, COMPANY_PHOTOS_AUDIENCE, COMPANY_TRANSFERS_AUDIENCE } from '../../services/auth/SiteTalentWorkloadStatus';
+import { COMPANY_ASSESSMENTS_PATH, companyAssessments, companyAssessmentsEnabled } from '../../services/auth/SiteTalentCompanyAssessments';
+import { COMPANY_ASSESSMENT_INBOX_PATH, companyAssessmentInbox, companyAssessmentInboxEnabled, guestInboxSubmission } from '../../services/auth/SiteTalentCompanyAssessmentInbox';
+import { acceptsSiteTalentWorkload, COMPANY_PHOTOS_AUDIENCE, COMPANY_TRANSFERS_AUDIENCE, COMPANY_ASSESSMENTS_AUDIENCE, COMPANY_ASSESSMENT_INBOX_AUDIENCE } from '../../services/auth/SiteTalentWorkloadStatus';
 import { acceptsSiteTalentStatusCheck } from '../../services/auth/SiteTalentProjectStatus';
 import { readSiteTalentProjectRows, validSiteTalentProjectId } from '../../services/projectService';
 import { readSiteTalentCompanyRoster } from '../../services/auth/SiteTalentCompanyRoster';
@@ -69,6 +71,33 @@ router.post('/sitetalent/company-transfers',async(req,res)=>{
   if(!subject||!await acceptsSiteTalentWorkload(req.get('x-sitetalent-workload-identity'),subject,undefined,COMPANY_TRANSFERS_AUDIENCE))
     return res.status(403).json({success:false});
   try{return res.json({success:true,data:await companyTransfers(session,req.body)});}
+  catch(error){return siteTalentError(res,error);}
+});
+// Assessments use their own audience and require both the workload and current LMS identity.
+router.post(COMPANY_ASSESSMENTS_PATH,async(req,res)=>{
+  res.set({'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'});
+  if(!companyAssessmentsEnabled())return res.status(404).json({success:false,error:'ยังไม่เปิดประเมินทักษะแรงงานบริษัท'});
+  const session=bearer(req);
+  if(!session)return res.status(401).json({success:false});
+  const subject=process.env.LMS_SITETALENT_PROJECT_STATUS_WORKLOAD_SUBJECT;
+  if(!subject||!await acceptsSiteTalentWorkload(req.get('x-sitetalent-workload-identity'),subject,undefined,COMPANY_ASSESSMENTS_AUDIENCE))
+    return res.status(403).json({success:false});
+  try{return res.json({success:true,data:await companyAssessments(session,req.body)});}
+  catch(error){return siteTalentError(res,error);}
+});
+// Only the exact SiteTalent workload can make guest submissions. All moderation
+// additionally requires an authenticated, enabled and current LMS reviewer.
+router.post(COMPANY_ASSESSMENT_INBOX_PATH,async(req,res)=>{
+  res.set({'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff'});
+  if(!companyAssessmentInboxEnabled())return res.status(404).json({success:false,error:'ยังไม่เปิดรับข้อเสนอแรงงานบริษัท'});
+  const bytes=Number(req.get('content-length')??0);
+  if(!Number.isFinite(bytes)||bytes>4096||!req.is('application/json'))return res.status(400).json({success:false});
+  const session=bearer(req);
+  if(!guestInboxSubmission(req.body)&&!session)return res.status(401).json({success:false});
+  const subject=process.env.LMS_SITETALENT_PROJECT_STATUS_WORKLOAD_SUBJECT;
+  if(!subject||!await acceptsSiteTalentWorkload(req.get('x-sitetalent-workload-identity'),subject,undefined,COMPANY_ASSESSMENT_INBOX_AUDIENCE))
+    return res.status(403).json({success:false});
+  try{return res.json({success:true,data:await companyAssessmentInbox(session,req.body)});}
   catch(error){return siteTalentError(res,error);}
 });
 // Both the SiteTalent runtime identity and the individual LMS session must be valid.

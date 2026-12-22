@@ -315,7 +315,8 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
 
       const journal=rosterJournalWritesEnabled();
       const transfers=companyTransferPilotProjects();
-      const dc = !journal&&!transfers.size?await this.update(id, updateData):await (async()=>{
+      const lifecycleChange=updateData.projectLocationId!==undefined||updateData.isActive===false;
+      const dc = !journal&&!transfers.size&&!lifecycleChange?await this.update(id, updateData):await (async()=>{
         const ref=this.collection.doc(id);
         const changed=await commitNativeRosterChange(db,ref,before=>{
           if(!before)return {after:null,changed:false,write:()=>{}};
@@ -871,27 +872,12 @@ class DailyContractorService extends BaseCrudService<DailyContractor> {
     try {
       logger.info(`Attempting to soft delete DC with ID: ${id}`);
       const docRef = this.collection.doc(id);
-      if(rosterJournalWritesEnabled()) {
-        const update={isActive:false,updatedAt:new Date(),updatedBy:updatedBy||'system'};
-        return await commitNativeRosterChange(db,docRef,before=>before?
-          {after:{...before,...update,id},changed:true,write:tx=>tx.update(docRef,update)}:
-          {after:null,changed:false,write:()=>{}});
-      }
-      const doc = await docRef.get();
-
-      if (!doc.exists) {
-        logger.warn(`Soft delete failed: DC not found (ID: ${id})`);
-        return false;
-      }
-
-      await docRef.update({
-        isActive: false,
-        updatedAt: new Date(),
-        updatedBy: updatedBy || 'system',
-      } as any);
-
-      logger.info(`Soft deleted DC successfully: ${id}`);
-      return true;
+      const update={isActive:false,updatedAt:new Date(),updatedBy:updatedBy||'system'};
+      const changed=await commitNativeRosterChange(db,docRef,before=>before?
+        {after:{...before,...update,id},changed:true,write:tx=>tx.update(docRef,update)}:
+        {after:null,changed:false,write:()=>{}},rosterJournalWritesEnabled());
+      if(changed)logger.info(`Soft deleted DC successfully: ${id}`);
+      return changed;
     } catch (error: any) {
       logger.error(`Error soft deleting DC (ID: ${id}):`, error);
       throw error;

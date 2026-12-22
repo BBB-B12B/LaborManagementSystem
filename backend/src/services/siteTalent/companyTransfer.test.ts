@@ -21,7 +21,7 @@ function setup() {
         patch:(c,i,value)=>{ copy.set(row(c,i),{...copy.get(row(c,i)),...value}); },
         remove:(c,i)=>{ copy.delete(row(c,i)); },
         assertStillAuthorized:async()=>{},
-        assertNoPendingCompanyPhoto:async(id)=>{if(copy.has(row("pending",id)))throw new TransferConflict("CONFLICT");},
+        assertNoPendingCompanyReview:async(id)=>{if(copy.has(row("pending",id)))throw new TransferConflict("CONFLICT");},
         stageRosterChanges:async changes=>{copy.set("test/changes",{changes});},
       });
       db.clear(); copy.forEach((v,k)=>db.set(k,v)); return result;

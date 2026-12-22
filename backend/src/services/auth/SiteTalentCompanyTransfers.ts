@@ -100,7 +100,7 @@ export async function companyTransfers(token:string,input:unknown){
     if(error instanceof TransferConflict){
       if(error.code==='BAD_INPUT')throw bad();
       if(error.code==='FORBIDDEN'||error.code==='NOT_FOUND')throw denied();
-      throw new AppError('ยังดำเนินการไม่ได้ รายชื่ออาจเปลี่ยนหรือมีรูปค้างตรวจ กรุณาโหลดใหม่',409);
+      throw new AppError('ยังดำเนินการไม่ได้ รายชื่ออาจเปลี่ยน หรือมีรูปหรือผลประเมินค้างตรวจ กรุณาตรวจสอบที่ต้นทาง',409);
     }
     throw error;
   }

@@ -3,7 +3,7 @@
 export type RosterInput = {
   id: string;
   projectLocationId?: unknown; employeeId?: unknown; name?: unknown;
-  skillId?: unknown; isActive?: unknown;
+  skillId?: unknown; isActive?: unknown; isDeleted?: unknown;
 };
 export type RosterRow = {id:string;projectId:string;code:string;name:string;position:string;active:boolean};
 export type RosterOp = {projectId:string;kind:'remove';id:string} | {projectId:string;kind:'upsert';row:RosterRow};

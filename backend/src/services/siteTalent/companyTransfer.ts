@@ -21,7 +21,7 @@ export interface SharedTransaction {
   patch(collection: string, id: string, value: object): void;
   remove(collection: string, id: string): void;
   assertStillAuthorized(actor:TransferActor,site:string): Promise<void>;
-  assertNoPendingCompanyPhoto(id:string, source:string): Promise<void>;
+  assertNoPendingCompanyReview(id:string, source:string): Promise<void>;
   stageRosterChanges(changes:readonly {before:RosterInput;after:RosterInput}[]): Promise<void>;
 }
 export type SharedRun = <T>(fn: (tx: SharedTransaction) => Promise<T>) => Promise<T>;
@@ -67,7 +67,7 @@ export async function requestTransfer(run: SharedRun, actor: TransferActor,
       ]);
       if (!employee || (employee.isActive === false || employee.isDeleted === true) || employee.employeeId !== w.employeeId ||
           employee.projectLocationId !== source || lock) throw new TransferConflict("CONFLICT");
-      await tx.assertNoPendingCompanyPhoto(w.docId,source);
+      await tx.assertNoPendingCompanyReview(w.docId,source);
     }));
     const order: TransferOrder = { members,source,destination,reason,status:"PENDING",requestedBy:actor.id,requestedAt:new Date() };
     tx.put(TRANSFER_ORDERS,orderId,order);
@@ -100,7 +100,7 @@ export async function decideTransfer(run: SharedRun, actor: TransferActor, order
       const employee = await tx.get<Employee>(COMPANY_RECORDS,w.docId);
       if (!employee || (employee.isActive === false || employee.isDeleted === true) || employee.employeeId !== w.employeeId ||
           employee.projectLocationId !== order.source) throw new TransferConflict("CONFLICT");
-      await tx.assertNoPendingCompanyPhoto(w.docId,order.source);
+      await tx.assertNoPendingCompanyReview(w.docId,order.source);
       return {...employee,id:w.docId};
     }));
     if(site)await tx.stageRosterChanges(people.flatMap(before=>before?[{before,after:{...before,projectLocationId:order.destination}}]:[]));
