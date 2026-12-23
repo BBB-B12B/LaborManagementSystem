@@ -21,6 +21,8 @@ import {
 // ─── Re-export standalone triggers ──────────────────────────────────────────
 // projectSync: one-way sync Labor `Project` -> After Sale `projects`.
 export { projectSync } from './labor-projectSync';
+// projectReconcile: daily self-heal backstop for projectSync.
+export { projectReconcile } from './labor-projectReconcile';
 // dailyContractorSync: one-way sync Labor WH workers -> After Sale `dailyContractors`.
 export { dailyContractorSync } from './labor-dailyContractorSync';
 // dailyContractorReconcile: daily self-heal backstop for dailyContractorSync.

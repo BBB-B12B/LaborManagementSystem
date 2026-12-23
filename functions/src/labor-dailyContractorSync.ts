@@ -20,7 +20,8 @@
 //
 //  SETUP (in the Labor functions codebase):
 //    1. Reuse the After Sale service account key already used by projectSync
-//       (cloud-functions/after-sale-key.json — gitignored).
+//       (credentials now come from ./after-sale-app: env AFTER_SALE_KEY_BASE64
+//       first, then a local functions/after-sale-key.json, else a loud throw).
 //    2. Export `dailyContractorSync` from the Labor index.ts:
 //         export { dailyContractorSync } from './labor-dailyContractorSync';
 //    3. Deploy from the Labor project:
@@ -39,27 +40,12 @@
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import * as path from 'path';
+import { getAfterSaleDb } from './after-sale-app';
 
 // Default app = Labor project (this function's own project).
 if (!admin.apps.length) {
   admin.initializeApp();
 }
-
-// After Sale app — cross-project write target (shared with projectSync via the
-// find-existing guard, so re-initializing the same-named app is safe).
-const AFTER_SALE_APP_NAME = 'afterSaleApp';
-const getAfterSaleDb = (): admin.firestore.Firestore => {
-  const existing = admin.apps.find((a) => a && a.name === AFTER_SALE_APP_NAME);
-  if (existing) return existing.firestore();
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const afterSaleSA = require(path.resolve(__dirname, '../after-sale-key.json'));
-  const app = admin.initializeApp(
-    { credential: admin.credential.cert(afterSaleSA) },
-    AFTER_SALE_APP_NAME
-  );
-  return app.firestore();
-};
 
 const WAREHOUSE_DEPT = 'WH';
 

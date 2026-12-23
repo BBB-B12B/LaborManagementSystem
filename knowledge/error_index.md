@@ -384,3 +384,32 @@
   1. "Auth state not clearing on logout" → ruled out: `handleLogout` correctly clears `authToken`/`user` and Zustand state (already fixed under ERR-088); `isAuthenticated` did flip to false. The redirect itself was firing — just looping.
   2. "Login page (`/login`) crash" → ruled out: navigating to `/login` directly (no prior auth) rendered fine; the hang only appeared on a transition driven BY ProtectedRoute's effect.
 - **Resolution:** (a) Removed `router` from the effect deps → deps are now `[isAuthenticated, isLoading, user, requiredRoles]` (+ `eslint-disable-next-line react-hooks/exhaustive-deps`). (b) Added a `redirectingRef = useRef(false)` re-entrancy guard: set true before a `router.replace`, and only replace when `!redirectingRef.current && router.pathname !== target`; reset to false once authenticated so future logouts still redirect. Fixed all three symptoms (logout white-screen, Foreman→/workspace hang, logged-out protected nav) with one change. `frontend npx tsc --noEmit` EXIT=0; browser-verified: single clean redirect, 0 console errors. Out of scope: no change to auth store / logout handler / /login or /unauthorized pages.
+
+## ERR-093 · T-055 · LMS -> After-Sale sync silently dead (gitignored service-account key absent from CI bundle)
+- **Task:** T-055 · **Session:** 2026-12-23
+- **Symptom:** Projects created in LMS (P017 onward) never appeared in the After-Sale
+  admin list. Pre-existing After-Sale projects were unaffected, so the system looked
+  healthy. No error surfaced to any user. WH contractor sync was dead the same way.
+- **Root Cause:** `functions/src/labor-projectSync.ts` (and the two dailyContractor
+  functions) loaded the After-Sale service account with
+  `require(path.resolve(__dirname, '../after-sale-key.json'))`. That file is matched by
+  `.gitignore:161` so it never exists in a CI checkout. Commit `b634d7c` (2026-10-27,
+  "ci(deploy): add 3 gen1 functions to deploy --only list") moved those three gen-1
+  functions from manual deploy — where the key travelled with the bundle from a dev
+  machine — into GitHub Actions, which builds clean. From the next push to main every
+  invocation threw MODULE_NOT_FOUND. The throw happened in `getAfterSaleDb()`, called
+  OUTSIDE the surrounding try/catch, so the function's own error logging never ran.
+  Two amplifiers: the payload never wrote `createdAt` (After-Sale lists order by it, so
+  even a successful write would stay invisible — same class as the userSync bug), and
+  `projectSync` had no reconcile backstop, so nothing retried or noticed for ~2 months.
+- **Resolution:** New `functions/src/after-sale-app.ts` — single credential loader,
+  order: env `AFTER_SALE_KEY_BASE64` -> local `functions/after-sale-key.json` -> loud
+  throw, never applicationDefault(). All four cross-project functions import it.
+  `projectSync` payload now mirrors the Labor doc's `createdAt`. CI materialises the key
+  from the existing secret and fails the build if it is empty or not valid JSON. New
+  `projectReconcile` scheduled function re-derives desired state daily, which also
+  backfills P017+ and heals any After-Sale doc missing `createdAt`.
+- **Prevention:** A credential that only exists on a developer machine is a deploy-time
+  landmine. Load secrets from the environment first, fail loudly when absent, and give
+  every one-shot cross-system trigger a scheduled reconcile so a silent outage
+  self-heals instead of accumulating.

@@ -19,24 +19,11 @@
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import * as path from 'path';
+import { getAfterSaleDb } from './after-sale-app';
 
 if (!admin.apps.length) {
   admin.initializeApp();
 }
-
-const AFTER_SALE_APP_NAME = 'afterSaleApp';
-const getAfterSaleDb = (): admin.firestore.Firestore => {
-  const existing = admin.apps.find((a) => a && a.name === AFTER_SALE_APP_NAME);
-  if (existing) return existing.firestore();
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const afterSaleSA = require(path.resolve(__dirname, '../after-sale-key.json'));
-  const app = admin.initializeApp(
-    { credential: admin.credential.cert(afterSaleSA) },
-    AFTER_SALE_APP_NAME
-  );
-  return app.firestore();
-};
 
 const WAREHOUSE_DEPT = 'WH';
 const SYNCED_FIELDS = ['employeeId', 'name', 'skillId', 'department', 'isActive'] as const;
