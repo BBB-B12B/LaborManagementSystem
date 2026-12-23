@@ -96,6 +96,23 @@ NEXT_PUBLIC_FIREBASE_EMULATOR_ENABLED=${emulatorEnabled}
 
 `;
 
+  // After-Sale project (work orders). Values come from the root .env when set,
+  // otherwise fall back to the public web-app config in frontend/.env.production.
+  const afterSale = (key, fallback) => rootEnv[key] || fallback;
+  frontendContent += `# ============================================
+# After-Sale Project (work orders)
+# ============================================
+NEXT_PUBLIC_AFTER_SALE_API_URL=${afterSale('AFTER_SALE_API_URL', 'gs://after-sale-system.firebasestorage.app')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_API_KEY=${afterSale('AFTER_SALE_FIREBASE_API_KEY', 'AIzaSyArRwN9_UpULParyEnxmyf9PXuclBg2zAU')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_AUTH_DOMAIN=${afterSale('AFTER_SALE_FIREBASE_AUTH_DOMAIN', 'after-sale-system.firebaseapp.com')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_PROJECT_ID=${afterSale('AFTER_SALE_FIREBASE_PROJECT_ID', 'after-sale-system')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_STORAGE_BUCKET=${afterSale('AFTER_SALE_FIREBASE_STORAGE_BUCKET', 'after-sale-system.firebasestorage.app')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_MESSAGING_SENDER_ID=${afterSale('AFTER_SALE_FIREBASE_MESSAGING_SENDER_ID', '378333375127')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_APP_ID=${afterSale('AFTER_SALE_FIREBASE_APP_ID', '1:378333375127:web:6481088fe3a4763b3357d2')}
+NEXT_PUBLIC_AFTER_SALE_FIREBASE_MEASUREMENT_ID=${afterSale('AFTER_SALE_FIREBASE_MEASUREMENT_ID', 'G-NTQ39K5Y60')}
+
+`;
+
   // Backend API URL
   const backendPort = rootEnv['BACKEND_PORT'] || '4000';
   frontendContent += `# ============================================
@@ -119,6 +136,7 @@ NEXT_PUBLIC_ENV=${rootEnv['NODE_ENV'] || 'development'}
   console.log('✅ Generated: frontend/.env.local');
   console.log('   - Converted Firebase config to NEXT_PUBLIC_* variables');
   console.log('   - Adjusted emulator hosts for browser access (localhost)');
+  console.log('   - Included After-Sale project config');
   console.log('');
 }
 

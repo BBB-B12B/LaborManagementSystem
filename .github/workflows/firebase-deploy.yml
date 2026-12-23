@@ -23,6 +23,23 @@ jobs:
           npm --prefix functions install
           npm --prefix functions run build
 
+      # 1b. กู้คืน After-Sale service-account key ให้ gen-1 cross-project functions
+      # ไฟล์ functions/after-sale-key.json อยู่ใน .gitignore จึงไม่มีใน checkout ของ CI
+      # ถ้าไม่มีขั้นตอนนี้ projectSync / dailyContractorSync / dailyContractorReconcile /
+      # projectReconcile จะ throw ตั้งแต่โหลด credential แล้ว sync ตายเงียบ (เหตุการณ์ 2026-10-27)
+      - name: Restore After-Sale service account key
+        env:
+          AFTER_SALE_KEY_BASE64: ${{ secrets.AFTER_SALE_KEY_BASE64 }}
+        run: |
+          if [ -z "$AFTER_SALE_KEY_BASE64" ]; then
+            echo "::error::secret AFTER_SALE_KEY_BASE64 is empty - cross-project sync would deploy broken. Aborting."
+            exit 1
+          fi
+          printf '%s' "$AFTER_SALE_KEY_BASE64" | base64 -d > functions/after-sale-key.json
+          node -e "require('./functions/after-sale-key.json')" \
+            || { echo "::error::decoded after-sale-key.json is not valid JSON"; exit 1; }
+          echo "after-sale-key.json restored ($(wc -c < functions/after-sale-key.json) bytes)"
+
       # 2. ติดตั้ง Dependencies และ Build Frontend (Next.js static export → frontend/out/)
       - name: Install and Build Frontend
         run: |
@@ -32,13 +49,14 @@ jobs:
       # 3. Deploy ไปยัง Firebase (Hosting จาก frontend/out/, Functions, Rules)
       # NOTE: deploy functions BY NAME so a full `deploy` does not try to prune
       # any project-only function that has no source in this repo. All 9 functions
-      # defined in functions/src are listed here: 6 gen-2 (us-central1) + 3 gen-1
-      # (asia-southeast1: projectSync, dailyContractorSync, dailyContractorReconcile).
+      # defined in functions/src are listed here: 6 gen-2 (us-central1) + 4 gen-1
+      # (asia-southeast1: projectSync, projectReconcile, dailyContractorSync,
+      # dailyContractorReconcile).
       # The 3 gen-1 were previously deployed manually; they are now in CI so a push
       # deploys everything. When adding a new function, add its name to this list.
       - name: Deploy to Firebase
         run: >
           npx firebase-tools deploy --only
-          "hosting,firestore,functions:onScanDataChanged,functions:onEmployeeChanged,functions:scheduledAbsenceCheck,functions:onWagePeriodApproved,functions:webhookTimesheetChanged,functions:onReconciliationChanged,functions:projectSync,functions:dailyContractorSync,functions:dailyContractorReconcile"
+          "hosting,firestore,functions:onScanDataChanged,functions:onEmployeeChanged,functions:scheduledAbsenceCheck,functions:onWagePeriodApproved,functions:webhookTimesheetChanged,functions:onReconciliationChanged,functions:projectSync,functions:projectReconcile,functions:dailyContractorSync,functions:dailyContractorReconcile"
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

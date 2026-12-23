@@ -478,3 +478,10 @@
                   S3 bucketedColumns useMemo shared by both kanban branches. S4 git rm mobile/create.tsx +
                   DailyReportEntryModal.tsx + DailyReportDashboard.tsx.
     Relate File:  frontend/src/pages/daily-reports/index.tsx · frontend/src/pages/workspace/index.tsx
+
+- [X] T-055 · P0 · depends_on: none · done 2026-12-23 · attempts:1 · tool_calls:~20 · ERR-093 · tsc EXIT=0 · NOT deployed (user deploys)
+    Title: Restore LMS -> After-Sale cross-project sync (projects + WH contractors)
+    ContextTask: Projects created in LMS stopped appearing in the After-Sale admin list. The three gen-1 cross-project functions load the After-Sale service-account key with require('../after-sale-key.json'), a gitignored file. Commit b634d7c (2026-10-27) moved those functions from manual deploy to CI, where the file does not exist, so every invocation dies with MODULE_NOT_FOUND before writing. projectSync also never wrote createdAt, so synced docs would stay invisible to an orderBy('createdAt') list even once the key is restored. projectSync had no reconcile backstop, which is why the outage ran silently.
+    Goal: One shared credential loader (env base64 -> file -> loud throw), all three callers rewired, createdAt added to the project payload, CI materialises the key before deploy, and a daily projectReconcile backstop that also backfills P017+.
+    How-Check: npm --prefix functions run build exits 0 · grep -c "after-sale-key.json" functions/src/labor-*.js returns 0 · after deploy, gcloud functions logs read projectSync shows a successful sync line and P017+ appear in the After-Sale admin list.
+    Relate File: functions/src/after-sale-app.ts · functions/src/labor-projectSync.ts · functions/src/labor-dailyContractorSync.ts · functions/src/labor-dailyContractorReconcile.ts · functions/src/labor-projectReconcile.ts · .github/workflows/firebase-deploy.yml

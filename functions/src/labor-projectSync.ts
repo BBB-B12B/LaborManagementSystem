@@ -8,16 +8,16 @@
 //    deployed in. Projects are created/edited in Labor, so the trigger must
 //    run in Labor and write OUT to After Sale.
 //
-//  SETUP (in the Labor functions codebase):
-//    1. Copy the After Sale service account key into the Labor functions
-//       folder, e.g.  cloud-functions/after-sale-key.json
-//       (the same file you have at After Sale repo: key/after-sale-key.json)
-//       -> add it to .gitignore so it is never committed.
-//    2. Put this file in the Labor functions source and export `projectSync`
-//       from the Labor index.ts:   export { projectSync } from './projectSync';
-//    3. tsconfig must have "resolveJsonModule": true (Labor's already does if
-//       it mirrors After Sale).
-//    4. Deploy from the Labor project:  firebase deploy --only functions:projectSync
+//  CREDENTIALS: handled by ./after-sale-app — env AFTER_SALE_KEY_BASE64 first,
+//  then a local functions/after-sale-key.json, else a loud throw. Do NOT inline
+//  a require() of the key file here again: it is gitignored, so a CI build has
+//  no such file and the function dies before writing (outage of 2026-10-27).
+//  CI materialises the key from the AFTER_SALE_KEY_BASE64 secret before deploy
+//  (.github/workflows/firebase-deploy.yml).
+//
+//  BACKSTOP: this trigger only fires on write. ./labor-projectReconcile re-derives
+//  the full desired state daily, so a missed window self-heals instead of going
+//  silently stale.
 //
 //  KEY RULE: imageUrl is OWNED by After Sale. This payload MUST NOT include
 //  imageUrl, and we use { merge: true } so the existing After Sale photo is
@@ -30,26 +30,12 @@
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import * as path from 'path';
+import { getAfterSaleDb } from './after-sale-app';
 
 // Default app = Labor project (this function's own project).
 if (!admin.apps.length) {
   admin.initializeApp();
 }
-
-// After Sale app — cross-project write target.
-const AFTER_SALE_APP_NAME = 'afterSaleApp';
-const getAfterSaleDb = (): admin.firestore.Firestore => {
-  const existing = admin.apps.find((a) => a && a.name === AFTER_SALE_APP_NAME);
-  if (existing) return existing.firestore();
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const afterSaleSA = require(path.resolve(__dirname, '../after-sale-key.json'));
-  const app = admin.initializeApp(
-    { credential: admin.credential.cert(afterSaleSA) },
-    AFTER_SALE_APP_NAME
-  );
-  return app.firestore();
-};
 
 export const projectSync = functions
   .region('asia-southeast1') // Labor DB region
@@ -81,6 +67,10 @@ export const projectSync = functions
       name: after.projectName || after.name || '',
       affiliation: after.department || '',
       status: after.status || 'กำลังดำเนินการอยู่',
+      // Mirror the Labor doc's createdAt. After Sale lists order by this
+      // field, so a doc written without it is silently invisible there.
+      // Mirroring (not serverTimestamp) keeps repeat syncs idempotent.
+      createdAt: after.createdAt ?? admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
